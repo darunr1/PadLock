@@ -1,7 +1,7 @@
 """SITL lifecycle. Decisions use PX4 telemetry and camera observations only."""
 
 from dataclasses import dataclass, replace
-from math import isfinite
+from math import cos, isfinite, radians
 from .mission import Command, Mission, Observation, Phase
 
 
@@ -17,6 +17,27 @@ def inject(obs: Observation | None, fault: str) -> Observation | None:
     raise ValueError(fault)
 
 
+class GroundCheck:
+    """Require a settled velocity and attitude estimate on the flat launch site."""
+
+    def __init__(self):
+        self.since = self.last = None
+
+    def update(self, now, ready, speed_mps, down_cos):
+        if (
+            not ready
+            or not 0 <= speed_mps <= 0.15
+            or not cos(radians(3)) <= down_cos <= 1.000001
+            or not isfinite(now)
+        ):
+            self.since = self.last = None
+            return False
+        if self.last is None or not 0 <= now - self.last <= 0.20:
+            self.since = now
+        self.last = now
+        return now - self.since >= 2.0
+
+
 @dataclass(frozen=True)
 class State:
     ready: bool
@@ -29,6 +50,7 @@ class State:
     z_m: float
     reset_count: int
     heading_ready: bool = True
+    settled: bool = False
 
 
 @dataclass(frozen=True)
@@ -49,6 +71,7 @@ class Flight:
         self.reason = ""
         self.done = False
         self.disarmed_confirmation = False
+        self.arm_requested = False
 
     def fail(self, reason):
         self.reason = reason
@@ -84,10 +107,11 @@ class Flight:
                 if now - self.start >= 1.25:
                     if not s.offboard:
                         req = self.request(now, "mode")
-                    elif s.preflight and s.landed:
+                    elif s.preflight and s.landed and s.settled:
                         req = self.request(now, "arm")
+                        self.arm_requested |= req == "arm"
                 return Output(Command(Phase.INIT), True, req)
-            if not s.offboard or now - self.start < 1.25:
+            if not s.offboard or not self.arm_requested or now - self.start < 1.25:
                 return self.fail("unexpected arm")
             self.ground_z, self.reset = s.z_m, s.reset_count
         if self.terminal_s is None:

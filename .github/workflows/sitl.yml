@@ -106,7 +106,7 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
           python3 -m pytest -q -m sitl
-          python3 -m pytest -q ros2_ws/src/padlock/test/test_calibration.py ros2_ws/src/padlock/test/test_evaluation.py
+          python3 -m pytest -q ros2_ws/src/padlock/test/{test_calibration,test_evaluation,test_flight}.py
           source scripts/harmonic.sh
           python3 scripts/doctor.py
       - name: Verify streams and stationary calibration
@@ -117,13 +117,20 @@ jobs:
           source scripts/harmonic.sh
           xvfb-run -a python3 scripts/sitl.py calibrate --headless
           grep -F '(640, 480)' results/sitl/*/nominal_00/streams.log
-      - name: Validate the nominal mission
+      - name: Validate ground readiness and the nominal mission
         if: env.CAMPAIGN == 'diagnostics'
         run: |
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
           source scripts/harmonic.sh
           xvfb-run -a python3 scripts/sitl.py nominal_01 --record --headless
+          python3 - <<'PY'
+          import csv, pathlib
+          log, = pathlib.Path("results/sitl").glob("*/nominal_01/ticks.csv")
+          with log.open() as f:
+              requests = [r for r in csv.DictReader(f) if r["request"] == "arm"]
+          assert requests and all(r["preflight"] == r["settled"] == "1" for r in requests)
+          PY
       - name: Record recovery
         if: env.CAMPAIGN == 'diagnostics'
         run: |

@@ -1,9 +1,9 @@
 from dataclasses import replace
 import pytest
-from padlock.flight import Flight, State
+from padlock.flight import Flight, GroundCheck, State
 from padlock.mission import Mission, Phase, Observation
 
-GROUND = State(True, True, False, False, False, True, 1, 0.0, 0)
+GROUND = State(True, True, False, False, False, True, 1, 0.0, 0, settled=True)
 ACTIVE = replace(GROUND, armed=True, offboard=True)
 AIR = replace(ACTIVE, landed=False, z_m=-3.0)
 AUTO = replace(AIR, offboard=False, auto_land=True)
@@ -94,3 +94,24 @@ def test_timeout_abort_remains_abort_after_emergency_landing():
         f.step(4.4, replace(GROUND, detector_us=2), None).command.phase == Phase.ABORT
     )
     assert f.done and f.touchdown and f.reason == "supervisor abort"
+
+
+@pytest.mark.parametrize("speed,cosine", [(2.05, 1), (0, 0.98), (float("nan"), 1)])
+def test_stationary_gate_must_hold_continuously(speed, cosine):
+    gate = GroundCheck()
+    for i in range(20):
+        assert not gate.update(i / 10, True, 0.05, 1)
+    assert not gate.update(2, True, speed, cosine)
+    for i in range(30, 50):
+        assert not gate.update(i / 10, True, 0.05, 1)
+    assert gate.update(5, True, 0.05, 1)
+    assert not gate.update(5.5, True, 0.05, 1)
+
+
+def test_preflight_alone_cannot_arm_an_unsettled_estimator():
+    f = Flight(Mission())
+    for i in range(30):
+        assert not f.step(
+            i / 10, replace(GROUND, offboard=True, settled=False), None
+        ).request
+    assert f.step(3, ACTIVE, None).command.phase == Phase.ABORT

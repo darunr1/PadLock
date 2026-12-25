@@ -5,7 +5,7 @@ import csv
 from contextlib import ExitStack
 import json
 import os
-from math import nan
+from math import hypot, nan
 from pathlib import Path
 from time import monotonic
 
@@ -25,7 +25,7 @@ from px4_msgs.msg import (
     VehicleStatus,
 )
 from .check_streams import stamp_ns
-from .flight import Flight, State, inject
+from .flight import Flight, GroundCheck, State, inject
 from .mission import Config, Mission, Phase
 from .offline import SCENARIOS
 from .perception import Intrinsics, estimate, rotation
@@ -94,6 +94,7 @@ class Adapter:
         self.data = {}
         self.bad = set()
         self.duplicates = set()
+        self.ground = GroundCheck()
         self.ack = ""
         self.frames = []
         self.cached = (None, None)
@@ -200,9 +201,17 @@ class Adapter:
             and pos.v_z_valid
         )
         try:
-            rotation(att.q)
+            self.down_cos = float(rotation(att.q)[2, 2])
         except ValueError:
+            self.down_cos = nan
             ready = False
+        self.speed = hypot(pos.vx, pos.vy, pos.vz)
+        settled = self.ground.update(
+            self.sim,
+            ready and land.landed and status.pre_flight_checks_pass,
+            self.speed,
+            self.down_cos,
+        )
         return State(
             ready,
             status.pre_flight_checks_pass,
@@ -214,6 +223,7 @@ class Adapter:
             pos.z,
             pos.z_reset_counter,
             pos.heading_good_for_control,
+            settled,
         )
 
     def observe(self, now):
@@ -270,6 +280,10 @@ def run(io, case, flight, file, fault, recording=None):
                     list(io.data),
                     "invalid",
                     list(io.bad),
+                    "speed_mps",
+                    getattr(io, "speed", None),
+                    "down_cos",
+                    getattr(io, "down_cos", None),
                     "frames",
                     len(io.frames),
                     "readers",
@@ -284,6 +298,7 @@ def run(io, case, flight, file, fault, recording=None):
                 now
                 and s
                 and s.ready
+                and s.settled
                 and io.frames
                 and "info" in io.data
                 and wall - io.clock_wall < 0.5
@@ -339,6 +354,9 @@ def run(io, case, flight, file, fault, recording=None):
             ready=int(s.ready),
             heading_ready=int(s.heading_ready),
             preflight=int(s.preflight),
+            settled=int(s.settled),
+            speed_mps=io.speed,
+            down_cos=io.down_cos,
         )
         if log is None:
             log = csv.DictWriter(file, fieldnames=row)
