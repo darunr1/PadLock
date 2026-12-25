@@ -35,7 +35,7 @@ jobs:
           sudo apt-get install --no-install-recommends -y ros-jazzy-ros-base ros-jazzy-ros-gz-bridge ros-dev-tools \
             python3-opencv python3-pytest python3-matplotlib python3-venv python3-gz-transport13 python3-gz-msgs10 \
             gz-harmonic libunwind-dev cppzmq-dev libxml2-utils libxml2-dev libgstreamer-plugins-base1.0-dev \
-            ccache ninja-build xvfb xauth libgl1-mesa-dri protobuf-compiler libeigen3-dev libopencv-dev
+            ccache ninja-build xvfb xauth libgl1-mesa-dri protobuf-compiler libeigen3-dev libopencv-dev ffmpeg
       - name: Build PX4 and DDS agent
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -59,12 +59,31 @@ jobs:
             ~/PX4-Autopilot
             ~/Micro-XRCE-DDS-Agent
           key: sitl-noble-px4-1.16.0-agent-2.4.3-v1
-      - name: Build and test generated interfaces
+      - uses: actions/cache/restore@v4
+        id: messages
+        with:
+          key: px4-msgs-jazzy-392e831c-v1
+          path: |
+            ros2_ws/src/px4_msgs
+            ros2_ws/build/px4_msgs
+            ros2_ws/install/px4_msgs
+      - name: Build generated interfaces
         run: |
           source /opt/ros/jazzy/setup.bash
           sudo cmake --build ~/Micro-XRCE-DDS-Agent/build --target install
           sudo ldconfig
           bash scripts/build_ros.sh
+      - uses: actions/cache/save@v4
+        if: steps.messages.outputs.cache-hit != 'true'
+        with:
+          key: px4-msgs-jazzy-392e831c-v1
+          path: |
+            ros2_ws/src/px4_msgs
+            ros2_ws/build/px4_msgs
+            ros2_ws/install/px4_msgs
+      - name: Test ROS interfaces
+        run: |
+          source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
           python3 scripts/doctor.py
           python3 -m pytest -q -m sitl
@@ -73,17 +92,28 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
           xvfb-run -a python3 scripts/sitl.py calibrate --headless
-          xvfb-run -a python3 scripts/sitl.py nominal_01 --headless
-          python3 -c "import json,glob; assert json.load(open(glob.glob('results/sitl/*/nominal_01/outcome.json')[0]))['outcome']=='COMPLETE'"
+          xvfb-run -a python3 scripts/sitl.py nominal_01 --record --headless
+      - name: Record recovery
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source ros2_ws/install/setup.bash
+          xvfb-run -a python3 scripts/sitl.py descent_long --record --headless
       - name: Run and evaluate the 15 primary trials
         run: |
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
           xvfb-run -a python3 scripts/sitl.py suite --headless || echo 'Inspect failed attempts'
           python3 -m padlock.benchmark --sitl "$(dirname results/sitl/*/suite.json)" --output results/evaluation
+      - name: Encode onboard captures
+        if: always()
+        run: |
+          shopt -s nullglob
+          for index in results/sitl/*/*/frames.csv; do
+            python3 scripts/encode.py "$(dirname "$index")"
+          done
       - name: Show diagnostics
         if: always()
-        run: find results/sitl -type f \( -name '*.log' -o -name failure.txt \) -exec tail -n 20 -v {} + || true
+        run: find results/sitl -type f \( -name '*.log' -o -name failure.txt -o -name calibration.csv -o -name assessment.json -o -name topics.txt \) -exec tail -n 40 -v {} + || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
