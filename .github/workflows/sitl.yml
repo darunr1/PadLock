@@ -14,6 +14,9 @@ jobs:
     timeout-minutes: 55
     env:
       LIBGL_ALWAYS_SOFTWARE: "1"
+      LP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
       CMAKE_BUILD_PARALLEL_LEVEL: "3"
     steps:
       - uses: actions/checkout@v4
@@ -99,6 +102,7 @@ jobs:
           source ros2_ws/install/setup.bash
           source scripts/harmonic.sh
           xvfb-run -a python3 scripts/sitl.py calibrate --headless
+          grep -F '(640, 480)' results/sitl/*/nominal_00/streams.log
       - name: Validate the nominal mission
         run: |
           source /opt/ros/jazzy/setup.bash

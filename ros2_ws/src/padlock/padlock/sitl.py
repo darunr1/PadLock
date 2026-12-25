@@ -358,6 +358,7 @@ def main():
         "--fault", choices=["missing", "stale", "wrong", "invalid"], default="missing"
     )
     args = parser.parse_args()
+    cv2.setNumThreads(1)
     base = namespace()
     case = next(c for c in SCENARIOS if c.name == args.case)
     flight = Flight(Mission(Config(gain=args.gain)))

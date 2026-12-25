@@ -12,6 +12,7 @@ import signal
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 
 from padlock.offline import SCENARIOS
 from padlock.mission import Config
@@ -114,6 +115,43 @@ def interrupt_agent(directory, agent, mission):
         raise RuntimeError("Telemetry-loss behavior not confirmed")
 
 
+def configure_gazebo(work, models, software):
+    """Build a per-attempt overlay. Never edit upstream models or PX4 files."""
+    env = work / "gz_env.sh"
+    shutil.copyfile(BUILD / "rootfs/gz_env.sh", env)
+    if not software:
+        return models
+    # Software rasterization shares cores with PX4 and ROS on the hosted VM.
+    # Keep the stock optics and mount, and read the resulting CameraInfo.
+    camera = ET.parse(models / "mono_cam/model.sdf")
+    for field, value in [
+        ("camera/image/width", "640"),
+        ("camera/image/height", "480"),
+        ("update_rate", "20"),
+    ]:
+        camera.find(".//sensor/" + field).text = value
+    (work / "mono_cam").mkdir()
+    shutil.copyfile(models / "mono_cam/model.config", work / "mono_cam/model.config")
+    camera.write(work / "mono_cam/model.sdf")
+    world = ET.parse(models.parent / "worlds/default.sdf")
+    world.find(".//physics/real_time_factor").text = "0.6"
+    world.write(work / "default.sdf")
+    config = ET.parse(PX4 / "src/modules/simulation/gz_bridge/server.config")
+    plugins = config.find("plugins")
+    for plugin in list(plugins):
+        if plugin.get("name") in (
+            "custom::GstCameraSystem",
+            "custom::OpticalFlowSystem",
+        ):
+            plugins.remove(plugin)
+    config.write(work / "server.config")
+    with env.open("a") as f:
+        f.write('\nexport GZ_SIM_RESOURCE_PATH="$(pwd):$GZ_SIM_RESOURCE_PATH"\n')
+        f.write('export GZ_SIM_SERVER_CONFIG_PATH="$(pwd)/server.config"\n')
+        f.write('export PX4_GZ_WORLDS="$(pwd)"\n')
+    return work
+
+
 def attempt(directory, case, gain, calibrate, fault):
     directory.mkdir()
     ns = "padlock_" + str(time.time_ns() % 100000000)
@@ -139,6 +177,7 @@ def attempt(directory, case, gain, calibrate, fault):
         seed=None,
         namespace=ns,
         fault=fault,
+        software_rendering=os.getenv("LIBGL_ALWAYS_SOFTWARE") == "1",
         gazebo=output("gz", "sim", "--versions"),
         models=output("git", "-C", PX4 / "Tools/simulation/gz", "rev-parse", "HEAD"),
         messages=output(
@@ -157,7 +196,9 @@ def attempt(directory, case, gain, calibrate, fault):
     (directory / "attempt.json").write_text(json.dumps(meta, indent=2))
     work = directory / "rootfs"
     work.mkdir()
-    shutil.copyfile(BUILD / "rootfs/gz_env.sh", work / "gz_env.sh")
+    models = configure_gazebo(
+        work, PX4 / "Tools/simulation/gz/models", meta["software_rendering"]
+    )
     with processes(directory) as start:
         if not calibrate:
             # Local ground station and tlog, with PX4 preflight checks intact.
@@ -217,7 +258,7 @@ def attempt(directory, case, gain, calibrate, fault):
                 "fixture",
                 sys.executable,
                 "simulation/calibrate.py",
-                PX4 / "Tools/simulation/gz/models",
+                models,
                 directory,
             )
             if proc.wait(timeout=70):
