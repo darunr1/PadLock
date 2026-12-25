@@ -56,12 +56,13 @@ cd ~/PadLock
 source /opt/ros/jazzy/setup.bash
 bash scripts/build_ros.sh
 source ros2_ws/install/setup.bash
+source scripts/harmonic.sh
 ros2 pkg executables padlock
 python3 scripts/doctor.py
 python3 -m pytest -q -m sitl
 ```
 
-Expect `padlock check_streams` and `padlock sitl`. If the checkouts are elsewhere, export absolute `PX4_DIR` and `AGENT_DIR` paths. Keep ROS Python separate from the offline venv.
+Expect `padlock check_streams` and `padlock sitl`. If the checkouts are elsewhere, export absolute `PX4_DIR` and `AGENT_DIR` paths. Keep ROS Python separate from the offline venv. In each new terminal source scripts/harmonic.sh after the ROS overlay. This selects the system Gazebo command when the ROS vendor CLI lacks the sim subcommand.
 
 ## Automated gate sequence
 

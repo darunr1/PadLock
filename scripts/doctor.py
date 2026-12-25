@@ -46,11 +46,13 @@ def main():
     if platform.system() != "Linux":
         missing.append("Ubuntu 24.04")
     if shutil.which("gz"):
-        versions = subprocess.check_output(
-            ["gz", "sim", "--versions"], text=True
-        ).strip()
+        probe = subprocess.run(
+            ["gz", "sim", "--versions"], text=True, capture_output=True
+        )
+        versions = probe.stdout.strip()
         print("gz sim", versions)
-        if not versions.startswith("8."):
+        if probe.returncode or not versions.startswith("8."):
+            print(probe.stderr, "Source scripts/harmonic.sh after the ROS overlay.")
             missing.append("Harmonic")
     if missing:
         print("SITL prerequisites missing:", ", ".join(missing))

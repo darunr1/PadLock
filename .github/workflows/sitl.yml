@@ -85,23 +85,27 @@ jobs:
         run: |
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
-          python3 scripts/doctor.py
           python3 -m pytest -q -m sitl
+          source scripts/harmonic.sh
+          python3 scripts/doctor.py
       - name: Verify streams, calibration and one nominal landing
         run: |
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
+          source scripts/harmonic.sh
           xvfb-run -a python3 scripts/sitl.py calibrate --headless
           xvfb-run -a python3 scripts/sitl.py nominal_01 --record --headless
       - name: Record recovery
         run: |
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
+          source scripts/harmonic.sh
           xvfb-run -a python3 scripts/sitl.py descent_long --record --headless
       - name: Run and evaluate the 15 primary trials
         run: |
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
+          source scripts/harmonic.sh
           xvfb-run -a python3 scripts/sitl.py suite --headless || echo 'Inspect failed attempts'
           python3 -m padlock.benchmark --sitl "$(dirname results/sitl/*/suite.json)" --output results/evaluation
       - name: Encode onboard captures
