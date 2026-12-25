@@ -1,0 +1,84 @@
+name: Gazebo SITL validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase-2/sitl-validation]
+    paths: [.github/workflows/sitl.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  sitl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      CMAKE_BUILD_PARALLEL_LEVEL: "3"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: px4-1.16-noble-${{ github.run_id }}
+          restore-keys: px4-1.16-noble-
+      - name: Install Ubuntu, Jazzy and Harmonic dependencies
+        run: |
+          version=$(curl -fsSL https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | jq -r .tag_name)
+          curl -fsSL "https://github.com/ros-infrastructure/ros-apt-source/releases/download/$version/ros2-apt-source_${version}.noble_all.deb" -o /tmp/ros2.deb
+          sudo dpkg -i /tmp/ros2.deb
+          curl -fsSL https://packages.osrfoundation.org/gazebo.gpg | sudo tee /usr/share/keyrings/osrf.gpg >/dev/null
+          echo 'deb [signed-by=/usr/share/keyrings/osrf.gpg] https://packages.osrfoundation.org/gazebo/ubuntu-stable noble main' | sudo tee /etc/apt/sources.list.d/gazebo.list
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y ros-jazzy-ros-base ros-jazzy-ros-gz-bridge ros-dev-tools \
+            python3-opencv python3-pytest python3-matplotlib python3-venv python3-gz-transport13 python3-gz-msgs10 \
+            gz-harmonic libunwind-dev cppzmq-dev libxml2-utils libxml2-dev libgstreamer-plugins-base1.0-dev \
+            ccache ninja-build xvfb xauth libgl1-mesa-dri libspdlog-dev
+      - name: Build PX4 and DDS agent
+        run: |
+          git clone -q --branch v1.16.0 --depth 1 https://github.com/PX4/PX4-Autopilot.git ~/PX4-Autopilot
+          git clone -q --branch v2.4.3 --depth 1 https://github.com/eProsima/Micro-XRCE-DDS-Agent.git ~/Micro-XRCE-DDS-Agent
+          cd ~/Micro-XRCE-DDS-Agent
+          source /opt/ros/jazzy/setup.bash
+          cmake -S . -B build -DUAGENT_USE_SYSTEM_FASTDDS=ON -DUAGENT_USE_SYSTEM_FASTCDR=ON -DUAGENT_USE_SYSTEM_LOGGER=ON
+          cmake --build build --parallel 3
+          sudo cmake --install build
+          sudo ldconfig
+          cd ~/PX4-Autopilot
+          /usr/bin/python3 -m venv ~/px4env
+          source ~/px4env/bin/activate
+          pip install -q -r Tools/setup/requirements.txt 'setuptools<81' 'numpy<2'
+          git submodule update --init Tools/simulation/gz
+          make px4_sitl_default -j3
+          cmake --build build/px4_sitl_default --target px4_gz_plugins
+      - name: Build and test generated interfaces
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          bash scripts/build_ros.sh
+          source ros2_ws/install/setup.bash
+          python3 scripts/doctor.py
+          python3 -m pytest -q -m sitl
+      - name: Verify streams, calibration and one nominal landing
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source ros2_ws/install/setup.bash
+          xvfb-run -a python3 scripts/sitl.py calibrate --headless
+          xvfb-run -a python3 scripts/sitl.py nominal_01 --headless
+          python3 -c "import json,glob; assert json.load(open(glob.glob('results/sitl/*/nominal_01/outcome.json')[0]))['outcome']=='COMPLETE'"
+      - name: Run and evaluate the 15 primary trials
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source ros2_ws/install/setup.bash
+          xvfb-run -a python3 scripts/sitl.py suite --headless || echo 'Inspect failed attempts'
+          python3 -m padlock.benchmark --sitl "$(dirname results/sitl/*/suite.json)" --output results/evaluation
+      - name: Show diagnostics
+        if: always()
+        run: find results/sitl -type f \( -name '*.log' -o -name failure.txt \) -exec tail -n 20 -v {} + || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sitl-attempts
+          path: |
+            results/sitl
+            !results/sitl/**/rootfs
+            results/evaluation
