@@ -1,0 +1,16 @@
+scenario,outcome,success,final_error_m,duration_s,dropout_started_s,passed
+nominal_00,COMPLETE,True,7e-05,15.35,,True
+nominal_01,COMPLETE,True,5e-05,17.25,,True
+nominal_02,COMPLETE,True,5e-05,17.25,,True
+nominal_03,COMPLETE,True,5e-05,17.25,,True
+nominal_04,COMPLETE,True,5e-05,17.25,,True
+nominal_05,COMPLETE,True,5e-05,17.5,,True
+nominal_06,COMPLETE,True,5e-05,17.35,,True
+nominal_07,COMPLETE,True,6e-05,17.55,,True
+nominal_08,COMPLETE,True,7e-05,17.7,,True
+nominal_09,COMPLETE,True,3e-05,17.65,,True
+align_short,COMPLETE,True,5e-05,17.65,4.75,True
+align_long,COMPLETE,True,0.0,18.6,4.75,True
+descent_short,COMPLETE,True,0.0,17.9,7.05,True
+descent_long,COMPLETE,True,4e-05,19.5,7.4,True
+descent_timeout,ABORT,False,0.02896,8.8,6.8,True

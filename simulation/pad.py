@@ -1,5 +1,6 @@
 """Build a static visual pad from 36h11 ID 0. No collision surface above the ground."""
 
+import argparse
 import xml.etree.ElementTree as ET
 
 # One white cell around the 8x8 marker gives a 40 cm square pad.
@@ -16,11 +17,11 @@ CELLS = (
 CELL_M = 0.04
 
 
-def make_pad():
+def make_pad(east=0.6, north=-0.3):
     sdf = ET.Element("sdf", version="1.9")
     model = ET.SubElement(sdf, "model", name="padlock_tag")
     ET.SubElement(model, "static").text = "true"
-    ET.SubElement(model, "pose").text = "0.6 -0.3 0 0 0 0"
+    ET.SubElement(model, "pose").text = f"{east} {north} 0 0 0 0"
     link = ET.SubElement(model, "link", name="pad")
 
     def tile(name, x, y, z, size, color):
@@ -49,4 +50,7 @@ def make_pad():
 
 
 if __name__ == "__main__":
-    print(make_pad())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--east", type=float, default=0.6)
+    parser.add_argument("--north", type=float, default=-0.3)
+    print(make_pad(**vars(parser.parse_args())))

@@ -13,7 +13,12 @@ setup(
     zip_safe=True,
     maintainer="darunr1",
     maintainer_email="252211968+darunr1@users.noreply.github.com",
-    description="Read-only PX4 SITL stream checks and offline landing experiments.",
+    description="Simulation-only PX4 precision landing and offline experiments.",
     license="UNLICENSED",
-    entry_points={"console_scripts": ["check_streams = padlock.check_streams:main"]},
+    entry_points={
+        "console_scripts": [
+            "check_streams = padlock.check_streams:main",
+            "sitl = padlock.sitl:main",
+        ]
+    },
 )

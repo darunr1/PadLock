@@ -1,0 +1,17 @@
+{
+  "controller": "feedback",
+  "scenario": "nominal_01",
+  "group": "nominal",
+  "outcome": "FAILED",
+  "reason": "mission exited without landing confirmation",
+  "passed": false,
+  "landing_success": false,
+  "confirmed": false,
+  "touchdown_error_m": null,
+  "duration_s": 13.884,
+  "valid_ticks": 3,
+  "guided_ticks": 4,
+  "invalid_descent_ticks": 0,
+  "injected_ticks": 0,
+  "recovery_seen": false
+}

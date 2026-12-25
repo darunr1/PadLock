@@ -1,0 +1,169 @@
+{
+  "kind": "offline",
+  "utc": "2026-12-25T19:06:28.599449+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "python": "3.12.16",
+  "opencv": "4.10.0",
+  "numpy": "1.26.4",
+  "matplotlib": "3.10.3",
+  "inputs": [],
+  "seed": null,
+  "configs": {
+    "feedback": {
+      "tag_id": 0,
+      "takeoff_m": 3.0,
+      "max_age_s": 0.2,
+      "dwell_s": 0.5,
+      "acquire_s": 5.0,
+      "recover_s": 2.0,
+      "mission_s": 90.0,
+      "align_m": 0.08,
+      "max_speed": 0.6,
+      "gain": 1.2,
+      "descent_speed": 0.3,
+      "handoff_m": 0.55
+    },
+    "baseline": {
+      "tag_id": 0,
+      "takeoff_m": 3.0,
+      "max_age_s": 0.2,
+      "dwell_s": 0.5,
+      "acquire_s": 5.0,
+      "recover_s": 2.0,
+      "mission_s": 90.0,
+      "align_m": 0.08,
+      "max_speed": 0.6,
+      "gain": 0.6,
+      "descent_speed": 0.3,
+      "handoff_m": 0.55
+    }
+  },
+  "scenarios": [
+    {
+      "name": "nominal_00",
+      "start_n": 0,
+      "start_e": 0,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_01",
+      "start_n": 0.6,
+      "start_e": 0.4,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_02",
+      "start_n": -0.6,
+      "start_e": 0.4,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_03",
+      "start_n": 0.6,
+      "start_e": -0.4,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_04",
+      "start_n": -0.6,
+      "start_e": -0.4,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_05",
+      "start_n": 0.9,
+      "start_e": 0,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_06",
+      "start_n": 0,
+      "start_e": -0.8,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_07",
+      "start_n": -0.9,
+      "start_e": 0.2,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_08",
+      "start_n": 0.4,
+      "start_e": 0.9,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_09",
+      "start_n": -0.3,
+      "start_e": -0.9,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "align_short",
+      "start_n": 0.7,
+      "start_e": 0.3,
+      "loss_phase": "ALIGN",
+      "loss_seconds": 0.35
+    },
+    {
+      "name": "align_long",
+      "start_n": -0.8,
+      "start_e": 0.5,
+      "loss_phase": "ALIGN",
+      "loss_seconds": 1.0
+    },
+    {
+      "name": "descent_short",
+      "start_n": 0.5,
+      "start_e": -0.5,
+      "loss_phase": "DESCEND",
+      "loss_seconds": 0.25
+    },
+    {
+      "name": "descent_long",
+      "start_n": -0.5,
+      "start_e": -0.7,
+      "loss_phase": "DESCEND",
+      "loss_seconds": 1.5
+    },
+    {
+      "name": "descent_timeout",
+      "start_n": 0.3,
+      "start_e": 0.4,
+      "loss_phase": "DESCEND",
+      "loss_seconds": 3.0
+    }
+  ],
+  "source_sha256": {
+    "__init__.py": "f24c0a5743975bfee7571bd25c4222066105c597afe0f6b86205089287186899",
+    "benchmark.py": "06a4301beaa8d8071bee67f716061c91234a1a3d3715e51427a8b68005a762d5",
+    "check_streams.py": "b5fe259855ec9e8a54866333f089384e4c7a595caf5bf1abf2dac0747872b21d",
+    "flight.py": "0f9ee9d22f4d912af6637eecb1450fe4c45fd0a76b0362eaa469b04b7463da83",
+    "frames.py": "afca21208faec16efb41b9b4be777a14049feb182637c1b62325dc612e43a5ec",
+    "mission.py": "06e155edbfeadfb76136b1784aa77bcb5e736c486df95164f3d834ec0aaf49ea",
+    "offline.py": "65eff1f500dfa28634e7214d1ab9c67216a036cb7cdc8fb8f61c0a83a964e103",
+    "perception.py": "0d8c35c8fbfa77d468782c09df70b9dce73eca68ed1d6e3ddacc2e8e7a831f39",
+    "plots.py": "e980c072e6e094ebeb4a0b05d67ea6f25fe7635be97118eaa2d02db6446ca0d2",
+    "sitl.py": "2d3602bf2f7a9515b473c7f76cd96117847d986a45e8beedd707319f70a23835",
+    "streams.py": "01bfd8a3ae8a3c714de32d48d816c911f9f7bad6df9fe0d87234b57296fca123",
+    "vision.py": "94c0b423a5cefa7c8114542324d0e213a3e095a4025b8d18c9d8b0b36b90022b"
+  },
+  "dt_s": 0.05,
+  "camera": {
+    "width": 640,
+    "height": 480,
+    "focal_px": 320.0
+  },
+  "revision": "6a179cb62eb95d61441d47dc870eeed3fcc37877"
+}

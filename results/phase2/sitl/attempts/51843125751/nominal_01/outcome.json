@@ -1,0 +1,6 @@
+{
+  "outcome": "ABORT",
+  "reason": "wall stall",
+  "confirmed": false,
+  "disarmed_confirmation": false
+}

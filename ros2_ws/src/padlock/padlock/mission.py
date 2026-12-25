@@ -69,11 +69,15 @@ class Mission:
             self.phase, self.entered = phase, now
             self.aligned_since = None
 
-    def _valid(self, obs, now):
+    def valid(self, obs, now):
         return (
-            obs is not None
+            isinstance(obs, Observation)
+            and type(obs.tag_id) is int
             and obs.tag_id == self.cfg.tag_id
-            and all(isfinite(v) for v in (obs.stamp, obs.north, obs.east, obs.depth))
+            and all(
+                isinstance(v, (int, float)) and not isinstance(v, bool) and isfinite(v)
+                for v in (obs.stamp, obs.north, obs.east, obs.depth)
+            )
             and obs.depth > 0
             and 0 <= now - obs.stamp <= self.cfg.max_age_s
             and (self.last_stamp is None or obs.stamp >= self.last_stamp)
@@ -114,7 +118,7 @@ class Mission:
             and now - self.entered >= cfg.recover_s
         ):
             self._enter(Phase.ABORT, now)
-        elif not self._valid(obs, now) or gap:
+        elif not self.valid(obs, now) or gap:
             if self.phase != Phase.ACQUIRE:
                 self._enter(Phase.RECOVER, now)
         else:

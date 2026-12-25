@@ -1,0 +1,23 @@
+WARNING: You should uninstall ModemManager as it conflicts with APM and Pixhawk
+Connect udpin:127.0.0.1:14550 source_system=255
+Log Directory: /home/runner/work/PadLock/PadLock/results/sitl/20261225T202742.334563Z/nominal_01
+Telemetry log: /home/runner/work/PadLock/PadLock/results/sitl/20261225T202742.334563Z/nominal_01/gcs.tlog
+Waiting for heartbeat from 127.0.0.1:14550
+link 1 down
+AP: Preflight Fail: No connection to the ground contro
+link 1 OK
+AP: [logger] ./log/2026-12-25/20_27_51.ulg
+GPS lock at 0 meters
+AP:  ... l station
+Detected vehicle 1:1 on link 0
+online system 1
+LOITER> Mode LOITER
+OFFBOARD> Mode OFFBOARD
+AP: Armed by external command
+ARMED
+AP: Takeoff detected
+Unloading module link
+Unloading module log
+Exception in thread log_writer:
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/threading.py", line 1073, in _bootstrap_inner
