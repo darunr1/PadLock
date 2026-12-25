@@ -1,0 +1,231 @@
+"""Fresh Linux SITL instance per attempt, with isolated logs and process groups."""
+
+import argparse
+from contextlib import contextmanager
+from dataclasses import asdict
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+from padlock.offline import SCENARIOS
+from padlock.mission import Config
+
+ROOT = Path(__file__).resolve().parents[1]
+PX4 = Path(os.environ.get("PX4_DIR", Path.home() / "PX4-Autopilot")).resolve()
+BUILD = PX4 / "build/px4_sitl_default"
+MODEL = "gz_x500_mono_cam_down"
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True, cwd=ROOT).strip()
+
+
+@contextmanager
+def processes(directory):
+    procs = []
+
+    def start(name, *args):
+        with (directory / (name + ".log")).open("x") as log:
+            p = subprocess.Popen(
+                args,
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        procs.append(p)
+        return p
+
+    try:
+        yield start
+    finally:
+        for sig, delay in (
+            (signal.SIGINT, 3),
+            (signal.SIGTERM, 2),
+            (signal.SIGKILL, 0.2),
+        ):
+            active = False
+            for p in reversed(procs):
+                p.poll()
+                try:
+                    os.killpg(p.pid, sig)
+                    active = True
+                except ProcessLookupError:
+                    pass
+            if not active:
+                break
+            time.sleep(delay)
+        for p in procs:
+            p.wait(timeout=5)
+
+
+def attempt(directory, case, gain, calibrate):
+    directory.mkdir()
+    ns = "padlock_" + str(time.time_ns())
+    os.environ.update(
+        ROS_DOMAIN_ID="42",
+        ROS_AUTOMATIC_DISCOVERY_RANGE="LOCALHOST",
+        PX4_UXRCE_DDS_NS=ns,
+        PX4_UXRCE_DDS_PORT="18888",
+        GZ_PARTITION=ns,
+        GZ_IP="127.0.0.1",
+        PX4_SIM_MODEL=MODEL,
+        PX4_GZ_WORLD="default",
+        PX4_PARAM_COM_RC_IN_MODE="4",
+        PX4_PARAM_COM_OF_LOSS_T="1.0",
+        PX4_PARAM_COM_OBL_RC_ACT="4",
+    )
+    meta = dict(
+        kind="calibration" if calibrate else "sitl",
+        utc=datetime.now(timezone.utc).isoformat(),
+        case=asdict(case),
+        config=asdict(Config(gain=gain)),
+        seed=None,
+        namespace=ns,
+        px4=output("git", "-C", PX4, "rev-parse", "HEAD"),
+        revision=output("git", "rev-parse", "HEAD"),
+    )
+    (directory / "attempt.json").write_text(json.dumps(meta, indent=2))
+    work = directory / "rootfs"
+    work.mkdir()
+    shutil.copyfile(BUILD / "rootfs/gz_env.sh", work / "gz_env.sh")
+    with processes(directory) as start:
+        agent = start("agent", "MicroXRCEAgent", "udp4", "-p", "18888")
+        px = start("px4", BUILD / "bin/px4", "-d", "-w", work, BUILD / "etc")
+        os.environ["PADLOCK_PX4_PID"] = str(px.pid)
+        end = time.monotonic() + 90
+        while time.monotonic() < end:
+            if px.poll() is not None or agent.poll() is not None:
+                raise RuntimeError("PX4 or DDS agent exited")
+            topics = output("gz", "topic", "-l")
+            if "x500_mono_cam_down_0/" in topics and "/world/default/clock" in topics:
+                (directory / "topics.txt").write_text(topics)
+                break
+            time.sleep(1)
+        else:
+            raise RuntimeError("world/model timeout")
+        start("camera", "ros2", "launch", "padlock", "camera.launch.py")
+        start(
+            "clock",
+            "ros2",
+            "run",
+            "ros_gz_bridge",
+            "parameter_bridge",
+            "/world/default/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock",
+            "--ros-args",
+            "-r",
+            "/world/default/clock:=/clock",
+        )
+        east, north = (8, 8) if calibrate else (-case.start_e, -case.start_n)
+        spawn = start(
+            "spawn",
+            "bash",
+            "scripts/spawn_pad.sh",
+            "--east",
+            str(east),
+            "--north",
+            str(north),
+        )
+        if spawn.wait(timeout=15):
+            raise RuntimeError("spawn failed")
+        if start("streams", "ros2", "run", "padlock", "check_streams").wait(timeout=75):
+            raise RuntimeError("stream check failed")
+        if calibrate:
+            proc = start(
+                "fixture",
+                sys.executable,
+                "simulation/calibrate.py",
+                PX4 / "Tools/simulation/gz/models",
+                directory,
+            )
+            if proc.wait(timeout=70):
+                raise RuntimeError("stationary calibration failed")
+            return
+        truth = directory / "truth.csv"
+        logger = start("truth", sys.executable, "simulation/truth.py", truth)
+        for _ in range(100):
+            if truth.exists() and truth.stat().st_size > 100:
+                break
+            if logger.poll() is not None:
+                raise RuntimeError("truth sink exited")
+            time.sleep(0.1)
+        else:
+            raise RuntimeError("missing Gazebo evaluation poses")
+        mission = start(
+            "mission",
+            "ros2",
+            "run",
+            "padlock",
+            "sitl",
+            case.name,
+            directory,
+            "--gain",
+            str(gain),
+        )
+        if mission.wait(timeout=260):
+            raise RuntimeError("mission exited without landing confirmation")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "case", choices=["calibrate", "suite"] + [s.name for s in SCENARIOS]
+    )
+    parser.add_argument("--baseline", action="store_true")
+    parser.add_argument("--headless", action="store_true")
+    args = parser.parse_args()
+    if sys.platform != "linux":
+        parser.error("Requires Ubuntu 24.04. Run scripts/doctor.py")
+    if any(
+        os.getenv(k)
+        for k in (
+            "PX4_GZ_MODEL_NAME",
+            "PX4_GZ_MODEL_POSE",
+            "PX4_GZ_STANDALONE",
+            "PX4_SIM_SPEED_FACTOR",
+        )
+    ):
+        parser.error("Use a clean PX4 environment")
+    if args.headless:
+        os.environ["HEADLESS"] = "1"
+    subprocess.run([sys.executable, ROOT / "scripts/doctor.py"], check=True)
+    if (
+        output("git", "-C", PX4, "rev-parse", "HEAD")
+        != "6ea3539157ca358c70a515878b77077af7d4611d"
+    ):
+        parser.error("Expected pinned PX4 revision")
+    directory = (
+        ROOT / "results/sitl" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+    )
+    directory.mkdir(parents=True)
+    print(directory, flush=True)
+    (directory / "packages.txt").write_text(output("dpkg-query", "-W"))
+    (directory / "changes.txt").write_text(output("git", "status", "--short"))
+    cases = (
+        SCENARIOS
+        if args.case == "suite"
+        else [next((c for c in SCENARIOS if c.name == args.case), SCENARIOS[0])]
+    )
+    failed = False
+    for case in cases:
+        trial = directory / case.name
+        print(trial, flush=True)
+        try:
+            attempt(
+                trial, case, 0.6 if args.baseline else 1.2, args.case == "calibrate"
+            )
+        except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+            print(exc, file=sys.stderr)
+            (trial / "failure.txt").write_text(str(exc))
+            failed = True
+    return int(failed)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

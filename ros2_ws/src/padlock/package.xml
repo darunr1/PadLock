@@ -2,7 +2,7 @@
 <package format="3">
   <name>padlock</name>
   <version>0.1.0</version>
-  <description>Read-only PX4 SITL stream checks and offline landing experiments.</description>
+  <description>Simulation-only PX4 precision landing and offline experiments.</description>
   <maintainer email="252211968+darunr1@users.noreply.github.com">darunr1</maintainer>
   <license>UNLICENSED</license>
   <buildtool_depend>ament_python</buildtool_depend>
