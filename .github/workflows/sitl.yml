@@ -17,11 +17,13 @@ jobs:
       CMAKE_BUILD_PARALLEL_LEVEL: "3"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: cache
         with:
-          path: ~/.cache/ccache
-          key: px4-1.16-noble-${{ github.run_id }}
-          restore-keys: px4-1.16-noble-
+          path: |
+            ~/PX4-Autopilot
+            ~/Micro-XRCE-DDS-Agent
+          key: sitl-noble-px4-1.16.0-agent-2.4.3-v1
       - name: Install Ubuntu, Jazzy and Harmonic dependencies
         run: |
           version=$(curl -fsSL https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | jq -r .tag_name)
@@ -33,17 +35,16 @@ jobs:
           sudo apt-get install --no-install-recommends -y ros-jazzy-ros-base ros-jazzy-ros-gz-bridge ros-dev-tools \
             python3-opencv python3-pytest python3-matplotlib python3-venv python3-gz-transport13 python3-gz-msgs10 \
             gz-harmonic libunwind-dev cppzmq-dev libxml2-utils libxml2-dev libgstreamer-plugins-base1.0-dev \
-            ccache ninja-build xvfb xauth libgl1-mesa-dri libspdlog-dev
+            ccache ninja-build xvfb xauth libgl1-mesa-dri protobuf-compiler libeigen3-dev libopencv-dev
       - name: Build PX4 and DDS agent
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
           git clone -q --branch v1.16.0 --depth 1 https://github.com/PX4/PX4-Autopilot.git ~/PX4-Autopilot
           git clone -q --branch v2.4.3 --depth 1 https://github.com/eProsima/Micro-XRCE-DDS-Agent.git ~/Micro-XRCE-DDS-Agent
           cd ~/Micro-XRCE-DDS-Agent
           source /opt/ros/jazzy/setup.bash
-          cmake -S . -B build -DUAGENT_USE_SYSTEM_FASTDDS=ON -DUAGENT_USE_SYSTEM_FASTCDR=ON -DUAGENT_USE_SYSTEM_LOGGER=ON
+          cmake -S . -B build -DUAGENT_USE_SYSTEM_FASTDDS=ON -DUAGENT_USE_SYSTEM_FASTCDR=ON
           cmake --build build --parallel 3
-          sudo cmake --install build
-          sudo ldconfig
           cd ~/PX4-Autopilot
           /usr/bin/python3 -m venv ~/px4env
           source ~/px4env/bin/activate
@@ -51,9 +52,18 @@ jobs:
           git submodule update --init Tools/simulation/gz
           make px4_sitl_default -j3
           cmake --build build/px4_sitl_default --target px4_gz_plugins
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/PX4-Autopilot
+            ~/Micro-XRCE-DDS-Agent
+          key: sitl-noble-px4-1.16.0-agent-2.4.3-v1
       - name: Build and test generated interfaces
         run: |
           source /opt/ros/jazzy/setup.bash
+          sudo cmake --build ~/Micro-XRCE-DDS-Agent/build --target install
+          sudo ldconfig
           bash scripts/build_ros.sh
           source ros2_ws/install/setup.bash
           python3 scripts/doctor.py
