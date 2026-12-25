@@ -1,0 +1,17 @@
+{
+  "controller": "feedback",
+  "scenario": "nominal_01",
+  "group": "nominal",
+  "outcome": "FAILED",
+  "reason": "empty telemetry",
+  "passed": false,
+  "landing_success": false,
+  "confirmed": false,
+  "touchdown_error_m": null,
+  "duration_s": null,
+  "valid_ticks": 0,
+  "guided_ticks": 0,
+  "invalid_descent_ticks": 0,
+  "injected_ticks": 0,
+  "recovery_seen": false
+}

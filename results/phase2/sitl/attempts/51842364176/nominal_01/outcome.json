@@ -1,0 +1,6 @@
+{
+  "outcome": "ABORT",
+  "reason": "startup timeout",
+  "confirmed": false,
+  "disarmed_confirmation": false
+}

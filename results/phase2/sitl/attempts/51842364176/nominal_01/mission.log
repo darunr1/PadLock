@@ -1,0 +1,2 @@
+{'outcome': 'ABORT', 'reason': 'startup timeout', 'confirmed': False, 'disarmed_confirmation': False}
+[ros2run]: Process exited with failure 1

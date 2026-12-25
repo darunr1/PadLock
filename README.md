@@ -2,7 +2,7 @@
 
 A simulated quadrotor uses an AprilTag to align over a stationary pad. When the observation expires, the supervisor stops requesting descent. A landing request and a confirmed touchdown are separate events.
 
-**Verified offline.** The original Python simulator, synthetic camera and regression suite are preserved. The ROS 2 / PX4 / Gazebo integration is under validation. No physical flight, hardware test or live landing accuracy is claimed.
+**Verified in Gazebo** · PX4 and camera streams passed the ROS readiness check. All 30 [stationary calibration frames](docs/calibration.md) passed at three known offsets. Maximum horizontal pose error was 0.00421 m. The landing and fault benchmarks below use a separate offline simulator. Physical flight and hardware tests are outside this project.
 
 ## Measured offline results
 

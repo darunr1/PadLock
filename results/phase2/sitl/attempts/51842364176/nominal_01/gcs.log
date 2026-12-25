@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "/home/runner/padlock-gcs/bin/mavproxy.py", line 39, in <module>
+    from MAVProxy.modules.lib import rline
+  File "/home/runner/padlock-gcs/lib/python3.12/site-packages/MAVProxy/modules/lib/rline.py", line 6, in <module>
+    from future.builtins import input
+ModuleNotFoundError: No module named 'future'

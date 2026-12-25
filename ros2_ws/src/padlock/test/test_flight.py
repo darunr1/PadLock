@@ -65,6 +65,24 @@ def test_disarm_or_command_is_not_touchdown():
     assert Flight(Mission()).step(0, ACTIVE, None).command.phase == Phase.ABORT
 
 
+def test_inflight_heading_alignment_required_for_guidance():
+    f = launch()
+    waiting = replace(AIR, heading_ready=False)
+    obs = Observation(2.0, 0, 0.3, 0.4, 3.0)
+    cmd = f.step(2.0, waiting, obs).command
+    assert cmd.phase == Phase.ACQUIRE and (cmd.north, cmd.east, cmd.down) == (0, 0, 0)
+    assert f.step(2.05, AIR, obs).command.phase == Phase.ALIGN
+    assert f.step(2.1, waiting, obs).command.phase == Phase.RECOVER
+
+
+def test_preflight_failure_never_requests_arm():
+    f = Flight(Mission())
+    unready = replace(GROUND, preflight=False, offboard=True)
+    for tick in range(205):
+        assert not f.step(tick * 0.1, unready, None).request
+    assert f.done and f.mission.phase == Phase.ABORT
+
+
 def test_timeout_abort_remains_abort_after_emergency_landing():
     f = launch()
     f.step(2.0, AIR, Observation(2.0, 0, 0, 0, 3))

@@ -1,0 +1,34 @@
+{
+  "kind": "calibration",
+  "utc": "2026-12-25T20:21:00.846178+00:00",
+  "case": {
+    "name": "nominal_00",
+    "start_n": 0,
+    "start_e": 0,
+    "loss_phase": null,
+    "loss_seconds": 0.0
+  },
+  "config": {
+    "tag_id": 0,
+    "takeoff_m": 3.0,
+    "max_age_s": 0.2,
+    "dwell_s": 0.5,
+    "acquire_s": 5.0,
+    "recover_s": 2.0,
+    "mission_s": 90.0,
+    "align_m": 0.08,
+    "max_speed": 0.6,
+    "gain": 1.2,
+    "descent_speed": 0.3,
+    "handoff_m": 0.55
+  },
+  "seed": null,
+  "namespace": "padlock_46097161",
+  "fault": "missing",
+  "gazebo": "8.16.0",
+  "models": "e05f4312d3f28aa621157610584a4870406cb6d3",
+  "messages": "392e831c1f659429ca83902e66820d7094591410",
+  "agent": "73622810d984349b80bbac0ef55fc0b694d62222",
+  "px4": "6ea3539157ca358c70a515878b77077af7d4611d",
+  "revision": "ab654e1597bcf6e91c24223e3646cc5c3757ce9d"
+}
