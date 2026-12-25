@@ -1,6 +1,11 @@
 name: Gazebo SITL validation
 on:
   workflow_dispatch:
+    inputs:
+      baseline:
+        description: Run the paired 0.6 gain suite instead of the primary campaign
+        type: boolean
+        default: false
   push:
     branches: [phase-2/sitl-validation]
     paths: [.github/workflows/sitl.yml]
@@ -13,6 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
+      BASELINE: ${{ inputs.baseline || contains(github.event.head_commit.message, '[baseline]') }}
       LIBGL_ALWAYS_SOFTWARE: "1"
       LP_NUM_THREADS: "2"
       OPENBLAS_NUM_THREADS: "1"
@@ -104,12 +110,14 @@ jobs:
           xvfb-run -a python3 scripts/sitl.py calibrate --headless
           grep -F '(640, 480)' results/sitl/*/nominal_00/streams.log
       - name: Validate the nominal mission
+        if: env.BASELINE != 'true'
         run: |
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
           source scripts/harmonic.sh
           xvfb-run -a python3 scripts/sitl.py nominal_01 --record --headless
       - name: Record recovery
+        if: env.BASELINE != 'true'
         run: |
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
@@ -117,12 +125,22 @@ jobs:
           xvfb-run -a python3 scripts/sitl.py descent_long --record --headless
       - name: Run and evaluate the 15 primary trials
         id: primary
+        if: env.BASELINE != 'true'
         run: |
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
           source scripts/harmonic.sh
-          xvfb-run -a python3 scripts/sitl.py suite --headless || echo 'Inspect failed attempts'
+          status=0
+          xvfb-run -a python3 scripts/sitl.py suite --headless || status=1
           python3 -m padlock.benchmark --sitl "$(dirname results/sitl/*/suite.json)" --output results/evaluation
+          exit "$status"
+      - name: Run all 15 reduced-gain trials
+        if: env.BASELINE == 'true'
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source ros2_ws/install/setup.bash
+          source scripts/harmonic.sh
+          xvfb-run -a python3 scripts/sitl.py suite --baseline --headless
       - name: Exercise additional faults
         if: always() && steps.primary.outcome != 'skipped'
         run: |
