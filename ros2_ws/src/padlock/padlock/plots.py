@@ -181,3 +181,42 @@ def plot(out, logs, summary, kind):
     )
     fig.savefig(out / "performance.png", dpi=160)
     plt.close(fig)
+
+
+def error_distribution(out, rows, kind):
+    """Empirical CDF with one point per measurable confirmed touchdown."""
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True, layout="constrained")
+    fig.suptitle(
+        f"{kind.upper()}    /    Horizontal error at confirmed touchdown",
+        fontweight="bold",
+    )
+    for ax, group in zip(axes, ("nominal", "fault")):
+        for label, color in (("feedback", TEAL), ("baseline", BLUE)):
+            cases = [
+                r for r in rows if r["group"] == group and r["controller"] == label
+            ]
+            errors = sorted(
+                r["touchdown_error_m"]
+                for r in cases
+                if r["touchdown_error_m"] is not None
+            )
+            if errors:
+                ax.step(
+                    [0, *errors],
+                    np.arange(len(errors) + 1) / len(errors),
+                    where="post",
+                    marker="o",
+                    color=color,
+                    label=f"{label.title()} ({len(errors)}/{len(cases)})",
+                )
+        if kind == "sitl":
+            ax.axvline(0.25, color=AMBER, linestyle="--", label="0.25 m limit")
+        if ax.lines:
+            ax.legend(loc="lower right", frameon=False)
+        ax.set_title(group.title())
+        ax.set_xlabel("Horizontal distance (m)")
+        ax.set_xlim(left=0)
+        ax.set_ylim(0, 1.05)
+    axes[0].set_ylabel("Cumulative fraction")
+    fig.savefig(out / "touchdown.png", dpi=150)
+    plt.close(fig)

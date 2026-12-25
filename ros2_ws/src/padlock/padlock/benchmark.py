@@ -269,9 +269,10 @@ def main():
         with ZipFile(out / "ticks.zip", "x", ZIP_DEFLATED) as z:
             for p in sorted(out.glob("*/*.csv")):
                 z.write(p, p.relative_to(out))
-    from .plots import plot
+    from .plots import plot, error_distribution
 
     plot(out, logs, summary, meta["kind"])
+    error_distribution(out, rows, meta["kind"])
     print(out)
     print((out / "metrics.csv").read_text())
     primary = summary[0]

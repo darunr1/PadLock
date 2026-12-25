@@ -26,12 +26,12 @@ jobs:
           key: sitl-noble-px4-1.16.0-agent-2.4.3-v1
       - name: Install Ubuntu, Jazzy and Harmonic dependencies
         run: |
-          version=$(curl -fsSL https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | jq -r .tag_name)
-          curl -fsSL "https://github.com/ros-infrastructure/ros-apt-source/releases/download/$version/ros2-apt-source_${version}.noble_all.deb" -o /tmp/ros2.deb
+          version=1.3.0
+          curl --retry 4 -fsSL "https://github.com/ros-infrastructure/ros-apt-source/releases/download/$version/ros2-apt-source_${version}.noble_all.deb" -o /tmp/ros2.deb
           sudo dpkg -i /tmp/ros2.deb
-          curl -fsSL https://packages.osrfoundation.org/gazebo.gpg | sudo tee /usr/share/keyrings/osrf.gpg >/dev/null
+          curl --retry 4 -fsSL https://packages.osrfoundation.org/gazebo.gpg | sudo tee /usr/share/keyrings/osrf.gpg >/dev/null
           echo 'deb [signed-by=/usr/share/keyrings/osrf.gpg] https://packages.osrfoundation.org/gazebo/ubuntu-stable noble main' | sudo tee /etc/apt/sources.list.d/gazebo.list
-          sudo apt-get update -qq
+          sudo apt-get -o Acquire::Retries=4 update -qq
           sudo apt-get install --no-install-recommends -y ros-jazzy-ros-base ros-jazzy-ros-gz-bridge ros-dev-tools \
             python3-opencv python3-pytest python3-matplotlib python3-venv python3-gz-transport13 python3-gz-msgs10 \
             gz-harmonic libunwind-dev cppzmq-dev libxml2-utils libxml2-dev libgstreamer-plugins-base1.0-dev \
@@ -111,12 +111,25 @@ jobs:
           source scripts/harmonic.sh
           xvfb-run -a python3 scripts/sitl.py descent_long --record --headless
       - name: Run and evaluate the 15 primary trials
+        id: primary
         run: |
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
           source scripts/harmonic.sh
           xvfb-run -a python3 scripts/sitl.py suite --headless || echo 'Inspect failed attempts'
           python3 -m padlock.benchmark --sitl "$(dirname results/sitl/*/suite.json)" --output results/evaluation
+      - name: Exercise additional faults
+        if: always() && steps.primary.outcome != 'skipped'
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source ros2_ws/install/setup.bash
+          source scripts/harmonic.sh
+          status=0
+          for fault in stale wrong invalid; do
+            xvfb-run -a python3 scripts/sitl.py descent_short --fault "$fault" --headless || status=1
+          done
+          xvfb-run -a python3 scripts/sitl.py nominal_08 --fault telemetry --headless || status=1
+          exit "$status"
       - name: Encode onboard captures
         if: always()
         run: |

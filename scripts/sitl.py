@@ -15,7 +15,7 @@ import time
 
 from padlock.offline import SCENARIOS
 from padlock.mission import Config
-from padlock.benchmark import recorded, score
+from padlock.benchmark import recorded, score, read
 
 ROOT = Path(__file__).resolve().parents[1]
 PX4 = Path(os.environ.get("PX4_DIR", Path.home() / "PX4-Autopilot")).resolve()
@@ -64,6 +64,54 @@ def processes(directory):
             time.sleep(delay)
         for p in procs:
             p.wait(timeout=5)
+
+
+def interrupt_agent(directory, agent, mission):
+    """Cut the real DDS link after acquisition. Leave the GCS and PX4 running."""
+    ticks = directory / "ticks.csv"
+    deadline = time.monotonic() + 180
+    while mission.poll() is None and time.monotonic() < deadline:
+        rows = read(ticks) if ticks.exists() else []
+        if rows and rows[-1]["phase"] == "ALIGN" and rows[-1]["armed"] == "1":
+            break
+        time.sleep(0.025)
+    else:
+        raise RuntimeError("Telemetry fault never reached ALIGN")
+    if agent.poll() is not None:
+        raise RuntimeError("Agent exited before scheduled interruption")
+    event = {"cut_after_tick_s": rows[-1]["time_s"], "agent_pid": agent.pid}
+    agent.terminate()
+    agent.wait(timeout=5)
+    mission.wait(timeout=12)
+    outcome = json.loads((directory / "outcome.json").read_text())
+    last = read(ticks)[-1]
+    # The interrupted DDS link cannot report eventual touchdown. Retain
+    # independent PX4 console and GCS logs through the automatic response.
+    deadline = time.monotonic() + 50
+    while time.monotonic() < deadline:
+        if (
+            "disarmed by landing"
+            in (directory / "px4.log").read_text(errors="replace").lower()
+        ):
+            break
+        time.sleep(0.5)
+    log = (directory / "px4.log").read_text(errors="replace").lower()
+    event.update(
+        abort_s=last["time_s"],
+        reason=outcome["reason"],
+        heartbeat_stopped=last["heartbeat"] == "0",
+        px4_disarmed_by_landing="disarmed by landing" in log,
+    )
+    event["passed"] = (
+        outcome["outcome"] == "ABORT"
+        and event["reason"] == "telemetry or readiness lost"
+        and event["heartbeat_stopped"]
+        and event["px4_disarmed_by_landing"]
+    )
+    (directory / "telemetry.json").write_text(json.dumps(event, indent=2))
+    print(event, flush=True)
+    if not event["passed"]:
+        raise RuntimeError("Telemetry-loss behavior not confirmed")
 
 
 def attempt(directory, case, gain, calibrate, fault):
@@ -195,8 +243,10 @@ def attempt(directory, case, gain, calibrate, fault):
             "--gain",
             str(gain),
             "--fault",
-            fault,
+            "missing" if fault == "telemetry" else fault,
         )
+        if fault == "telemetry":
+            return interrupt_agent(directory, agent, mission)
         if mission.wait(timeout=260):
             raise RuntimeError("mission exited without landing confirmation")
 
@@ -208,7 +258,9 @@ def main():
     )
     parser.add_argument("--baseline", action="store_true")
     parser.add_argument(
-        "--fault", choices=["missing", "stale", "wrong", "invalid"], default="missing"
+        "--fault",
+        choices=["missing", "stale", "wrong", "invalid", "telemetry"],
+        default="missing",
     )
     parser.add_argument("--headless", action="store_true")
     parser.add_argument(
@@ -217,7 +269,9 @@ def main():
         help="Save time-stamped onboard views for a single trial",
     )
     args = parser.parse_args()
-    if args.fault != "missing" and args.case not in [
+    if args.fault == "telemetry" and args.case != "nominal_08":
+        parser.error("Use nominal_08 for the dedicated telemetry-loss diagnostic")
+    if args.fault not in ("missing", "telemetry") and args.case not in [
         s.name for s in SCENARIOS if s.loss_phase
     ]:
         parser.error("Use a single interruption scenario for additional fault types")
@@ -278,11 +332,17 @@ def main():
             print(exc, file=sys.stderr)
             (trial / "failure.txt").write_text(str(exc))
             failed = True
-        if args.case != "calibrate":
+        if args.case != "calibrate" and args.fault != "telemetry":
             ticks, outcome = recorded(directory, case, gain, args.fault)
             row = score(
                 case, ticks, outcome, "baseline" if args.baseline else "feedback", True
             )
+            if args.fault in ("stale", "wrong", "invalid"):
+                corrupted = [r for r in ticks if r["dropout"] == "1" and r["stamp_s"]]
+                row["corrupted_observations"] = len(corrupted)
+                row["passed"] &= bool(corrupted) and all(
+                    r["valid"] == "0" for r in corrupted
+                )
             print(row, flush=True)
             (trial / "assessment.json").write_text(json.dumps(row, indent=2))
             failed |= not row["passed"]
