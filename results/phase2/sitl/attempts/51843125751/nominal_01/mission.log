@@ -1,0 +1,9 @@
+0.00 s INIT
+[INFO] [1798230478.103133487] [padlock_sitl]: PX4 command/result 176/0
+[INFO] [1798230478.804045961] [padlock_sitl]: PX4 command/result 400/0
+1.87 s TAKEOFF
+13.68 s ACQUIRE
+13.73 s ALIGN
+13.88 s RECOVER
+{'outcome': 'ABORT', 'reason': 'wall stall', 'confirmed': False, 'disarmed_confirmation': False}
+[ros2run]: Process exited with failure 1

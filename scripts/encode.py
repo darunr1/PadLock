@@ -1,6 +1,7 @@
 """Encode actual camera captures at their simulation timestamps using FFmpeg."""
 
 import csv
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -23,7 +24,7 @@ def encode(directory):
                 print(f"duration {duration:.6f}", file=file)
     subprocess.run(
         [
-            "ffmpeg",
+            os.getenv("FFMPEG","ffmpeg"),
             "-loglevel",
             "error",
             "-n",
