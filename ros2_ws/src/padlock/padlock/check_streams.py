@@ -1,6 +1,7 @@
 """Read-only SITL smoke test. Never publishes vehicle commands."""
 
 from math import isfinite
+import os
 from time import monotonic
 
 import rclpy
@@ -36,9 +37,11 @@ def main():
         valid = all(isfinite(f) and f > 0 for f in (msg.k[0], msg.k[4]))
         check.observe("intrinsics", stamp_ns(msg), valid, monotonic())
 
+    prefix = os.getenv("PX4_UXRCE_DDS_NS", "").strip("/")
+    base = ("/" + prefix if prefix else "") + "/fmu/out/"
     for message, topic, callback in (
-        (VehicleStatus, "/fmu/out/vehicle_status_v1", status),
-        (VehicleLocalPosition, "/fmu/out/vehicle_local_position", position),
+        (VehicleStatus, base + "vehicle_status_v1", status),
+        (VehicleLocalPosition, base + "vehicle_local_position", position),
         (Image, "/padlock/image", image),
         (CameraInfo, "/padlock/camera_info", info),
     ):

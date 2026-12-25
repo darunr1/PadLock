@@ -23,8 +23,13 @@ if [[ "$(git -C src/px4_msgs rev-parse HEAD)" != "$msgs_ref" ]]; then
     echo "Existing px4_msgs differs from $msgs_ref. Leaving it unchanged." >&2
     exit 1
 fi
-for msg in VehicleLocalPosition VehicleStatus; do
+if [[ "$(git -C "$px4/Tools/simulation/gz" rev-parse HEAD)" != e05f4312d3f28aa621157610584a4870406cb6d3 ]]; then
+    echo "Check the pinned Gazebo submodule." >&2
+    exit 1
+fi
+for msg in VehicleLocalPosition VehicleStatus VehicleLandDetected VehicleCommand VehicleAttitude VehicleCommandAck TrajectorySetpoint; do
     cmp "$px4/msg/versioned/$msg.msg" "src/px4_msgs/msg/$msg.msg"
 done
+cmp "$px4/msg/OffboardControlMode.msg" src/px4_msgs/msg/OffboardControlMode.msg
 ros2 pkg prefix ros_gz_bridge
 colcon build --symlink-install --packages-up-to padlock
