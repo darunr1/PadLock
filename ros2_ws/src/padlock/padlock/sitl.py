@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+from contextlib import ExitStack
 import json
 import os
 from math import nan
@@ -227,7 +228,7 @@ class Adapter:
             self.cmd.publish(request(out.request, us))
 
 
-def run(io, case, flight, file, fault):
+def run(io, case, flight, file, fault, recording=None):
     start = monotonic()
     last = loss = epoch = prev_wall = prev_phase = None
     log = None
@@ -307,6 +308,8 @@ def run(io, case, flight, file, fault):
             log.writeheader()
         log.writerow(row)
         file.flush()
+        if recording:
+            recording.capture(io.frames, row)
         io.ack = ""
         if last is None or prev_phase != cmd.phase:
             print(f"{now - epoch:.2f} s {cmd.phase.value}", flush=True)
@@ -332,8 +335,17 @@ def main():
     rclpy.init()
     node = rclpy.create_node("padlock_sitl")
     try:
-        with (args.directory / "ticks.csv").open("x", newline="") as file:
-            run(Adapter(node, base), case, flight, file, args.fault)
+        with ExitStack() as stack:
+            file = stack.enter_context(
+                (args.directory / "ticks.csv").open("x", newline="")
+            )
+            recording = None
+            if os.getenv("PADLOCK_RECORD") == "1":
+                from .recording import Recording
+
+                recording = Recording(args.directory)
+                stack.callback(recording.close)
+            run(Adapter(node, base), case, flight, file, args.fault, recording)
         result = dict(
             outcome=flight.mission.phase.value,
             reason=flight.reason,

@@ -15,6 +15,7 @@ import time
 
 from padlock.offline import SCENARIOS
 from padlock.mission import Config
+from padlock.benchmark import recorded, score
 
 ROOT = Path(__file__).resolve().parents[1]
 PX4 = Path(os.environ.get("PX4_DIR", Path.home() / "PX4-Autopilot")).resolve()
@@ -197,6 +198,11 @@ def main():
         "--fault", choices=["missing", "stale", "wrong", "invalid"], default="missing"
     )
     parser.add_argument("--headless", action="store_true")
+    parser.add_argument(
+        "--record",
+        action="store_true",
+        help="Save time-stamped onboard views for a single trial",
+    )
     args = parser.parse_args()
     if args.fault != "missing" and args.case not in [
         s.name for s in SCENARIOS if s.loss_phase
@@ -204,6 +210,10 @@ def main():
         parser.error("Use a single interruption scenario for additional fault types")
     if sys.platform != "linux":
         parser.error("Requires Ubuntu 24.04. Run scripts/doctor.py")
+    if args.record:
+        if args.case in ("suite", "calibrate"):
+            parser.error("Record a single trial to avoid affecting benchmark timing")
+        os.environ["PADLOCK_RECORD"] = "1"
     if any(
         os.getenv(k)
         for k in (
@@ -235,6 +245,7 @@ def main():
         else [next((c for c in SCENARIOS if c.name == args.case), SCENARIOS[0])]
     )
     failed = False
+    gain = 0.6 if args.baseline else 1.2
     if args.case == "suite":
         (directory / "suite.json").write_text(
             json.dumps([asdict(c) for c in cases], indent=2)
@@ -246,7 +257,7 @@ def main():
             attempt(
                 trial,
                 case,
-                0.6 if args.baseline else 1.2,
+                gain,
                 args.case == "calibrate",
                 args.fault,
             )
@@ -254,6 +265,14 @@ def main():
             print(exc, file=sys.stderr)
             (trial / "failure.txt").write_text(str(exc))
             failed = True
+        if args.case != "calibrate":
+            ticks, outcome = recorded(directory, case, gain, args.fault)
+            row = score(
+                case, ticks, outcome, "baseline" if args.baseline else "feedback", True
+            )
+            print(row, flush=True)
+            (trial / "assessment.json").write_text(json.dumps(row, indent=2))
+            failed |= not row["passed"]
     return int(failed)
 
 

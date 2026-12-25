@@ -141,7 +141,7 @@ def aggregate(rows, logs, sitl):
     )
 
 
-def recorded(directory, case, gain):
+def recorded(directory, case, gain, fault="missing"):
     path = directory / case.name
     ticks = []
     try:
@@ -149,7 +149,7 @@ def recorded(directory, case, gain):
         if (
             meta["kind"] != "sitl"
             or meta["case"] != asdict(case)
-            or meta["fault"] != "missing"
+            or meta["fault"] != fault
             or meta["config"] != asdict(Config(gain=gain))
         ):
             raise ValueError("scenario/configuration mismatch")
@@ -177,6 +177,15 @@ def recorded(directory, case, gain):
         result = json.loads((path / "outcome.json").read_text())
         if ticks[-1]["phase"] != result["outcome"]:
             raise ValueError("inconsistent final state")
+        if result.get("disarmed_confirmation"):
+            if not (
+                ticks[-1]["armed"] == "0"
+                and ticks[-1]["landed"] == "1"
+                and ticks[-1]["confirmed"] == "1"
+                and any(r["auto_land"] == "1" for r in ticks)
+                and any(r["armed"] == "1" and r["landed"] == "0" for r in ticks)
+            ):
+                raise ValueError("missing landing evidence")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         result = dict(outcome="FAILED", reason=str(exc))
     return ticks, result

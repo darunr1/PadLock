@@ -73,8 +73,11 @@ python3 scripts/sitl.py calibrate
 python3 scripts/sitl.py nominal_01
 # Check the mission, detector, disarm, trajectory and truth before continuing.
 python3 scripts/sitl.py suite
+PRIMARY=$(dirname "$(ls -t results/sitl/*/suite.json | head -1)")
 python3 scripts/sitl.py suite --baseline
-# Substitute the two printed suite paths, in that order.
+BASELINE=$(dirname "$(ls -t results/sitl/*/suite.json | head -1)")
+# Check the paths against the two printed run directories.
+printf '%s\n' "$PRIMARY" "$BASELINE"
 python3 -m padlock.benchmark --sitl "$PRIMARY" "$BASELINE"
 for fault in stale invalid wrong; do
   python3 scripts/sitl.py descent_short --fault "$fault"

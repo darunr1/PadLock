@@ -22,10 +22,17 @@ def main():
         "gz.msgs10.pose_v_pb2",
     ]:
         try:
-            mod = importlib.import_module(name)
+            root = importlib.import_module(name.split(".")[0])
+            if name == "cv2.aruco":
+                if not hasattr(root, "aruco"):
+                    raise ImportError("Missing OpenCV ArUco support")
+            else:
+                importlib.import_module(name)
             print(
                 name,
-                getattr(sys.modules[name.split(".")[0]], "__version__", mod.__file__),
+                getattr(
+                    root, "__version__", getattr(root, "__file__", None) or "available"
+                ),
             )
         except (ImportError, OSError) as exc:
             print(name, exc)
