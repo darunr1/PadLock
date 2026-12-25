@@ -7,4 +7,11 @@ ros2_ws/build/
 ros2_ws/install/
 ros2_ws/log/
 ros2_ws/src/px4_msgs/
-results/
+results/*
+!results/phase2/
+results/phase2/*
+!results/phase2/m0/
+results/phase2/m0/*.csv
+!results/phase2/m0/summary.csv
+!results/phase2/offline/
+.ruff_cache/
