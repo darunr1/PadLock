@@ -30,6 +30,8 @@ git clone --branch phase-2/sitl-validation https://github.com/darunr1/PadLock.gi
 git clone --recursive --branch v1.16.0 https://github.com/PX4/PX4-Autopilot.git
 bash PX4-Autopilot/Tools/setup/ubuntu.sh --no-nuttx
 sudo apt install python3-gz-transport13 python3-gz-msgs10 xvfb xauth
+python3 -m venv ~/padlock-gcs
+~/padlock-gcs/bin/pip install MAVProxy==1.8.71 'numpy<2'
 ```
 
 Omit clone commands for existing matching checkouts. After merge use main. Review [PX4's installer](https://docs.px4.io/v1.16/en/dev_setup/dev_env_linux_ubuntu.html) first. It modifies packages and Python dependencies. Prefer a disposable Ubuntu environment. Restart as directed. Use ROS-provided Fast DDS and Fast CDR with the agent's own logger. The Ubuntu system logger caused a fmt compilation error on the first hosted build.
@@ -65,6 +67,8 @@ python3 -m pytest -q -m sitl
 Expect `padlock check_streams` and `padlock sitl`. If the checkouts are elsewhere, export absolute `PX4_DIR` and `AGENT_DIR` paths. Keep ROS Python separate from the offline venv. In each new terminal source scripts/harmonic.sh after the ROS overlay. This selects the system Gazebo command when the ROS vendor CLI lacks the sim subcommand.
 
 ## Automated gate sequence
+
+The flight launcher starts a local MAVProxy ground station on loopback UDP 14550 to monitor PX4 and record a telemetry log. Keep the port free. Set MAVPROXY to an absolute executable path if installed elsewhere. PX4 preflight checks remain enabled.
 
 Use one simulation instance. Close all manual smoke-test processes first. Start in ~/PadLock with the two setup.bash files sourced. Each launch prints a new results/sitl/UTC directory. On a machine without a display, prefix each invocation with `LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a` and append `--headless`. Software rendering may be slow. Follow the [validation protocol](validation.md) before continuing to the next gate.
 

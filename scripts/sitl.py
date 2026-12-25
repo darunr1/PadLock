@@ -110,6 +110,19 @@ def attempt(directory, case, gain, calibrate, fault):
     work.mkdir()
     shutil.copyfile(BUILD / "rootfs/gz_env.sh", work / "gz_env.sh")
     with processes(directory) as start:
+        if not calibrate:
+            # Local ground station and tlog, with PX4 preflight checks intact.
+            start(
+                "gcs",
+                os.environ.get(
+                    "MAVPROXY", str(Path.home() / "padlock-gcs/bin/mavproxy.py")
+                ),
+                "--master=udpin:127.0.0.1:14550",
+                "--daemon",
+                "--streamrate=-1",
+                "--default-modules=log",
+                "--logfile=" + str(directory / "gcs.tlog"),
+            )
         agent = start("agent", "MicroXRCEAgent", "udp4", "-p", "18888")
         px = start("px4", BUILD / "bin/px4", "-d", "-w", work, BUILD / "etc")
         os.environ["PADLOCK_PX4_PID"] = str(px.pid)
@@ -146,7 +159,7 @@ def attempt(directory, case, gain, calibrate, fault):
             "--north",
             str(north),
         )
-        if spawn.wait(timeout=15):
+        if spawn.wait(timeout=45):
             raise RuntimeError("spawn failed")
         if start("streams", "ros2", "run", "padlock", "check_streams").wait(timeout=75):
             raise RuntimeError("stream check failed")
