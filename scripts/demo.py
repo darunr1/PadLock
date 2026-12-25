@@ -107,6 +107,57 @@ def panel(photo, ticks, index, case, scale_m):
     return canvas
 
 
+def summary(ticks, assessment):
+    """Keep end-of-log evidence separate when disarm follows the final photo."""
+    card = np.full((600, 1024, 3), NAVY, np.uint8)
+    caption(card, (56, 75), "PADLOCK   /   PX4 SITL     +     GAZEBO", 0.68, TEAL, True)
+    caption(
+        card, (56, 146), "Flight log   /   " + assessment["scenario"], 0.92, WHITE, True
+    )
+    predicates = (
+        ("Airborne", lambda r: r["armed"] == "1" and r["landed"] == "0"),
+        ("Valid tag", lambda r: r["valid"] == "1"),
+        ("Descent", lambda r: r["phase"] == "DESCEND"),
+        ("PX4 AUTO_LAND", lambda r: r["auto_land"] == "1"),
+        ("Touchdown confirmed", lambda r: r["confirmed"] == "1"),
+        (
+            "Disarmed after landing",
+            lambda r: r["confirmed"] == "1" and r["armed"] == "0",
+        ),
+    )
+    for i, (event, condition) in enumerate(predicates):
+        t = next((float(r["time_s"]) for r in ticks if condition(r)), None)
+        caption(card, (56, 220 + 48 * i), event, 0.63)
+        caption(
+            card,
+            (370, 220 + 48 * i),
+            f"{t:.2f} s" if t is not None else "--",
+            0.63,
+            TEAL,
+        )
+    caption(card, (595, 220), "RECORDED OUTCOME", 0.55, MUTED)
+    caption(
+        card,
+        (595, 277),
+        assessment["outcome"],
+        1.0,
+        TEAL if assessment["passed"] else ORANGE,
+        True,
+    )
+    error = assessment["touchdown_error_m"]
+    if error is not None:
+        caption(card, (595, 372), "HORIZONTAL ERROR", 0.55, MUTED)
+        caption(card, (595, 430), f"{error * 100:.2f} cm", 1.0, WHITE, True)
+    caption(
+        card,
+        (56, 547),
+        "Simulator seconds    /    Gazebo position at first PX4 landing confirmation",
+        0.55,
+        MUTED,
+    )
+    return card
+
+
 def make(directory, output):
     meta = json.loads((directory / "attempt.json").read_text())
     if meta["kind"] != "sitl":
@@ -137,7 +188,14 @@ def make(directory, output):
                 if not cv2.imwrite(str(work / "frames" / name), rendered):
                     raise OSError(name)
                 writer.writerow(row)
-        encode(work)
+        assessment = json.loads((directory / "assessment.json").read_text())
+        if assessment["scenario"] != case.name:
+            raise ValueError("Scenario mismatch")
+        if not cv2.imwrite(
+            str(work / "frames/summary.jpg"), summary(ticks, assessment)
+        ):
+            raise OSError("summary.jpg")
+        encode(work, summary=True)
         if output.exists():
             raise FileExistsError(output)
         (work / "onboard.mp4").rename(output)

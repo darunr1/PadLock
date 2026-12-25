@@ -4,7 +4,7 @@ Use only a dedicated simulation environment, disconnected from aircraft and radi
 
 On Windows, `wsl.exe --list --verbose` must show Ubuntu 24.04 with version 2. If WSL is absent, [Microsoft's installation procedure](https://learn.microsoft.com/en-us/windows/wsl/install) requires an administrator PowerShell session. Run `wsl.exe --install -d Ubuntu-24.04`, restart, finish Ubuntu account setup, then check `wsl.exe --list --verbose`. Run every Linux component inside the same distribution. If WSLg cannot render cameras or DDS/Gazebo discovery fails, use native Ubuntu 24.04. Do not attempt to build the ROS workspace under OneDrive or /mnt/c.
 
-## Candidate stack
+## Tested Linux stack
 
 Use a single Ubuntu 24.04 environment, either native or WSL2 with working GUI and rendering support. Keep the checkout and builds in the Linux filesystem. The Windows offline suite uses a separate environment.
 
@@ -29,7 +29,7 @@ sudo apt install git cmake build-essential ros-dev-tools ros-jazzy-ros-gz-bridge
 git clone --branch phase-2/sitl-validation https://github.com/darunr1/PadLock.git
 git clone --recursive --branch v1.16.0 https://github.com/PX4/PX4-Autopilot.git
 bash PX4-Autopilot/Tools/setup/ubuntu.sh --no-nuttx
-sudo apt install python3-gz-transport13 python3-gz-msgs10 xvfb xauth
+sudo apt install python3-gz-transport13 python3-gz-msgs10 xvfb xauth ffmpeg
 python3 -m venv ~/padlock-gcs
 ~/padlock-gcs/bin/pip install MAVProxy==1.8.71 future==1.0.0 'numpy<2'
 ```
@@ -68,6 +68,19 @@ Expect `padlock check_streams` and `padlock sitl`. If the checkouts are elsewher
 
 ## Automated gate sequence
 
+To reproduce the hosted profile on Ubuntu, source ROS, the workspace and scripts/harmonic.sh, then set the following in the same shell.
+
+```bash
+export LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+xvfb-run -a python3 scripts/sitl.py calibrate --headless
+xvfb-run -a python3 scripts/sitl.py nominal_01 --record --headless
+xvfb-run -a python3 scripts/sitl.py descent_long --record --headless
+```
+
+With software rendering enabled the launcher builds a temporary model overlay in each trial. The mounted camera runs at 640 × 480 with a requested 20 Hz rate. The world requests 0.6 real-time factor. It omits the unused GStreamer and optical-flow plugins. PX4 control parameters, the camera mount, optics and the guidance time limits stay the same. The stock profile can be selected by unsetting LIBGL_ALWAYS_SOFTWARE. Always calibrate the selected profile before flight. The target control cadence is approximately 20 Hz **in simulator time**.
+
+The [Actions workflow](../.github/workflows/sitl.yml) contains the tested clean Ubuntu installation, including the ROS and OSRF repositories, PX4 Python environment and DDS build. It runs six independent five-case batches plus one diagnostic job. Each host must pass the ROS checks and calibration before flight. Each produces a separate artifact even on failure. Evaluation assembles only matching batch numbers and source revisions. For manual evaluation of downloaded artifacts, extract each into a folder named after its artifact under attempts. Run `python scripts/collect.py attempts results/paired` followed by `python -m padlock.benchmark --sitl results/paired/feedback results/paired/baseline` with PYTHONPATH set as in the README. A diagnostics-only launch omits the benchmark. The sequential commands below use the same plan without batching.
+
 The flight launcher starts a local MAVProxy ground station on loopback UDP 14550 to monitor PX4 and record a telemetry log. Keep the port free. Set MAVPROXY to an absolute executable path if installed elsewhere. PX4 preflight checks remain enabled.
 
 Use one simulation instance. Close all manual smoke-test processes first. Start in ~/PadLock with the two setup.bash files sourced. Each launch prints a new results/sitl/UTC directory. On a machine without a display, prefix each invocation with `LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a` and append `--headless`. Software rendering may be slow. Follow the [validation protocol](validation.md) before continuing to the next gate.
@@ -87,6 +100,7 @@ python3 -m padlock.benchmark --sitl "$PRIMARY" "$BASELINE"
 for fault in stale invalid wrong; do
   python3 scripts/sitl.py descent_short --fault "$fault"
 done
+python3 scripts/sitl.py nominal_08 --fault telemetry
 ```
 
 Supply only the primary directory to analyze one suite. The launcher reports process and confirmation failures. **Always run the scorer**, even for a nonzero launcher exit. It separately evaluates the acceptance thresholds. The full suite has 10 nominal and 5 interruption slots. Logs contain simulated seconds and monotonic wall elapsed seconds. A null seed means there is no seeded scenario randomness. Gazebo and OS scheduling are not deterministic.

@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 
-def encode(directory):
+def encode(directory, *, summary=False):
     with (directory / "frames.csv").open() as file:
         rows = list(csv.DictReader(file))
     if len(rows) < 2:
@@ -22,9 +22,17 @@ def encode(directory):
                 if duration <= 0:
                     raise ValueError("Non-advancing frame")
                 print(f"duration {duration:.6f}", file=file)
+        if summary:
+            print(
+                "file 'summary.jpg'",
+                "duration 3",
+                "file 'summary.jpg'",
+                sep="\n",
+                file=file,
+            )
     subprocess.run(
         [
-            os.getenv("FFMPEG","ffmpeg"),
+            os.getenv("FFMPEG", "ffmpeg"),
             "-loglevel",
             "error",
             "-n",
