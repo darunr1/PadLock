@@ -1,6 +1,11 @@
 name: Gazebo SITL validation
 on:
   workflow_dispatch:
+    inputs:
+      diagnostics:
+        type: boolean
+        description: Only fly the two recordings and four fault diagnostics
+        default: false
   push:
     branches: [phase-2/sitl-validation]
     paths: [.github/workflows/sitl.yml]
@@ -12,12 +17,10 @@ jobs:
   sitl:
     strategy:
       fail-fast: false
-      matrix:
-        campaign: [feedback, baseline]
-        batch: [1, 2, 3]
-        include:
-          - campaign: diagnostics
-            batch: 0
+      matrix: >-
+        ${{ fromJSON((inputs.diagnostics || contains(github.event.head_commit.message, '[diagnostics]'))
+          && '{"campaign":["diagnostics"],"batch":[0]}'
+          || '{"campaign":["feedback","baseline"],"batch":[1,2,3],"include":[{"campaign":"diagnostics","batch":0}]}') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
@@ -172,7 +175,7 @@ jobs:
             !results/sitl/**/rootfs
   evaluate:
     needs: sitl
-    if: always() && !cancelled()
+    if: always() && !cancelled() && !inputs.diagnostics && !contains(github.event.head_commit.message, '[diagnostics]')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

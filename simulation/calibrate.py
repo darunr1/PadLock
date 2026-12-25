@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 
 import cv2
 import rclpy
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import qos_profile_default
 from sensor_msgs.msg import CameraInfo, Image
 
 from padlock.perception import Intrinsics, estimate
@@ -123,14 +123,16 @@ def main():
             def info(msg, i=i):
                 cameras[i] = Intrinsics.read(msg)
 
+            # Static metrology needs complete delivery of three simultaneous
+            # image streams. Match the bridge's default reliable publisher.
             node.create_subscription(
-                CameraInfo, f"/fixture{i}/camera_info", info, qos_profile_sensor_data
+                CameraInfo, f"/fixture{i}/camera_info", info, qos_profile_default
             )
             node.create_subscription(
                 Image,
                 f"/fixture{i}/image",
                 lambda msg, i=i: image(msg, i),
-                qos_profile_sensor_data,
+                qos_profile_default,
             )
         end = monotonic() + 45
         while min(samples) < 10 and monotonic() < end:
