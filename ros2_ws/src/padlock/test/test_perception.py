@@ -36,7 +36,8 @@ def test_stride_and_calibration():
 def test_known_stationary_poses(dx, dy):
     cam = Intrinsics.read(info())
     image = np.full((480, 640), 255, np.uint8)
-    image[180 + dy : 261 + dy, 260 + dx : 341 + dx] = marker(FAMILY, 0, 81)
+    # AprilTag returns pixel edges. At 2 m the black square spans 500*0.32/2 pixels.
+    image[180 + dy : 260 + dy, 260 + dx : 340 + dx] = marker(FAMILY, 0, 80)
     obs = estimate(image, cam, 1.0, [sqrt(0.5), 0, 0, sqrt(0.5)])
     assert obs is not None
     assert (obs.north, obs.east, obs.depth) == pytest.approx(

@@ -89,9 +89,10 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
           python3 -m pytest -q -m sitl
+          python3 -m pytest -q ros2_ws/src/padlock/test/test_calibration.py
           source scripts/harmonic.sh
           python3 scripts/doctor.py
-      - name: Verify streams, calibration and one nominal landing
+      - name: Verify streams and stationary calibration
         run: |
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash

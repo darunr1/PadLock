@@ -6,7 +6,21 @@ import cv2
 import numpy as np
 from .mission import Observation
 from .streams import valid_image
-from .vision import TAG_SIZE_M, _find
+from .vision import TAG_SIZE_M, FAMILY
+
+# The default OpenCV 4.6 quad filter can retain the outer white surround
+# instead of the black tag edge in rendered images. Use AprilTag's quad finder.
+if hasattr(cv2.aruco, "ArucoDetector"):
+    _params = cv2.aruco.DetectorParameters()
+    _params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_APRILTAG
+    _find = cv2.aruco.ArucoDetector(FAMILY, _params).detectMarkers
+else:
+    _params = cv2.aruco.DetectorParameters_create()
+    _params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_APRILTAG
+
+    def _find(gray):
+        return cv2.aruco.detectMarkers(gray, FAMILY, parameters=_params)
+
 
 # Corner order returned by ArUco for SOLVEPNP_ITERATIVE.
 _H = TAG_SIZE_M / 2
