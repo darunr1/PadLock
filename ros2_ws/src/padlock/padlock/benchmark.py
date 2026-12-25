@@ -37,7 +37,11 @@ def table(path, rows):
 def join_truth(ticks, truth, case):
     """Nearest Gazebo sample within 100 ms. Never impute missing landing truth."""
     times = [float(t["sim_s"]) for t in truth]
-    if not times or any(a >= b for a, b in zip(times, times[1:])):
+    if (
+        not times
+        or not all(map(isfinite, times))
+        or any(a >= b for a, b in zip(times, times[1:]))
+    ):
         raise ValueError("missing or unordered ground truth")
     for row in ticks:
         t = float(row["sim_s"])
@@ -141,6 +145,53 @@ def aggregate(rows, logs, sitl):
     )
 
 
+def flight_events(ticks):
+    """First evidence of each milestone, in simulator seconds from prestream."""
+
+    def first(predicate):
+        return next((float(r["time_s"]) for r in ticks if predicate(r)), None)
+
+    return dict(
+        offboard_s=first(lambda r: r["offboard"] == "1"),
+        armed_s=first(lambda r: r["armed"] == "1" and r["offboard"] == "1"),
+        airborne_s=first(lambda r: r["armed"] == "1" and r["landed"] == "0"),
+        acquire_s=first(lambda r: r["phase"] == "ACQUIRE"),
+        align_s=first(
+            lambda r: r["phase"] == "ALIGN" and r["valid"] == "1" and r["tag_id"] == "0"
+        ),
+        descend_s=first(
+            lambda r: r["phase"] == "DESCEND"
+            and r["valid"] == "1"
+            and float(r["cmd_d_mps"]) > 0
+        ),
+        request_s=first(lambda r: r["request"] == "land"),
+        auto_land_s=first(lambda r: r["auto_land"] == "1"),
+        confirmed_s=first(lambda r: r["confirmed"] == "1" and r["landed"] == "1"),
+        disarmed_s=first(lambda r: r["armed"] == "0" and r["confirmed"] == "1"),
+    )
+
+
+def verify_landing(ticks, *, require_guidance=True):
+    milestones = flight_events(ticks)
+    if not require_guidance:
+        # An unexpected abort can still have a measurable fallback touchdown.
+        for key in ("acquire_s", "align_s", "descend_s"):
+            del milestones[key]
+    events = list(milestones.values())
+    if None in events or events != sorted(events):
+        raise ValueError("missing or unordered landing milestones")
+    handoff = next(r for r in ticks if r["request"] == "land")
+    touchdown = next(r for r in ticks if r["confirmed"] == "1")
+    if (
+        touchdown["landed"] != "1"
+        or int(touchdown["detector_us"]) <= int(handoff["detector_us"])
+        or ticks[-1]["armed"] != "0"
+        or ticks[-1]["landed"] != "1"
+        or ticks[-1]["confirmed"] != "1"
+    ):
+        raise ValueError("missing landing evidence")
+
+
 def recorded(directory, case, gain, fault="missing"):
     path = directory / case.name
     ticks = []
@@ -159,13 +210,31 @@ def recorded(directory, case, gain, fault="missing"):
         if not ticks:
             raise ValueError("empty telemetry")
         try:
+            previous = None
             for r in ticks:
                 for key in ("sim_s", "wall_s", "time_s", "cmd_d_mps"):
                     if not isfinite(float(r[key])):
                         raise ValueError("invalid telemetry")
-                for key in ("guided", "valid", "confirmed", "dropout"):
+                if previous and any(
+                    float(r[key]) <= float(previous[key])
+                    for key in ("sim_s", "wall_s", "time_s")
+                ):
+                    raise ValueError("non-advancing tick log")
+                previous = r
+                for key in (
+                    "guided",
+                    "valid",
+                    "confirmed",
+                    "dropout",
+                    "landed",
+                    "auto_land",
+                    "armed",
+                    "offboard",
+                ):
                     if r[key] not in ("0", "1"):
                         raise ValueError("invalid telemetry")
+                if r.get("request") is None or r.get("tag_id") is None:
+                    raise ValueError("missing request or detection columns")
                 if not r["phase"]:
                     raise ValueError("missing phase")
         except (KeyError, ValueError, TypeError):
@@ -173,19 +242,17 @@ def recorded(directory, case, gain, fault="missing"):
             raise ValueError("incomplete tick log")
         join_truth(ticks, read(path / "truth.csv"), case)
         if (path / "failure.txt").exists():
-            raise ValueError((path / "failure.txt").read_text())
+            failure = (path / "failure.txt").read_text()
+            if (path / "outcome.json").is_file():
+                reason = json.loads((path / "outcome.json").read_text()).get("reason")
+                if reason:
+                    failure += " (" + reason + ")"
+            raise ValueError(failure)
         result = json.loads((path / "outcome.json").read_text())
         if ticks[-1]["phase"] != result["outcome"]:
             raise ValueError("inconsistent final state")
         if result.get("disarmed_confirmation"):
-            if not (
-                ticks[-1]["armed"] == "0"
-                and ticks[-1]["landed"] == "1"
-                and ticks[-1]["confirmed"] == "1"
-                and any(r["auto_land"] == "1" for r in ticks)
-                and any(r["armed"] == "1" and r["landed"] == "0" for r in ticks)
-            ):
-                raise ValueError("missing landing evidence")
+            verify_landing(ticks, require_guidance=result["outcome"] == "COMPLETE")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         result = dict(outcome="FAILED", reason=str(exc))
     return ticks, result
@@ -255,6 +322,14 @@ def main():
             logs[label, case.name] = ticks
             rows.append(score(case, ticks, result, label, sitl))
     table(out / "trials.csv", rows)
+    if sitl:
+        table(
+            out / "events.csv",
+            [
+                dict(controller=label, scenario=scenario, **flight_events(ticks))
+                for (label, scenario), ticks in logs.items()
+            ],
+        )
     summary = [
         aggregate(
             [r for r in rows if r["group"] == group and r["controller"] == label],

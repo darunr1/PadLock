@@ -1,9 +1,18 @@
 from dataclasses import asdict
 import json
 import math
+from pathlib import Path
+from zipfile import ZipFile
 import pytest
 
-from padlock.benchmark import recorded, score, join_truth, aggregate
+from padlock.benchmark import (
+    recorded,
+    score,
+    join_truth,
+    aggregate,
+    verify_landing,
+    flight_events,
+)
 from padlock.flight import inject
 from padlock.mission import Config, Mission, Observation, Phase
 from padlock.offline import SCENARIOS
@@ -89,3 +98,38 @@ def test_missing_and_corrupt_records_stay_in_denominator(tmp_path):
     summary = aggregate(rows, logs, True)
     assert summary["attempts"] == 10 and summary["passes"] == 0
     assert summary["median_m"] is None and summary["availability"] is None
+
+
+def test_replay_confirmed_flight_and_reject_broken_handoff(tmp_path):
+    archive = (
+        Path(__file__).resolve().parents[4]
+        / "results/phase2/sitl/attempts/51843723339.zip"
+    )
+    with ZipFile(archive) as z:
+        for name in z.namelist():
+            if name.endswith(
+                (
+                    "/ticks.csv",
+                    "/attempt.json",
+                    "/truth.csv",
+                    "/outcome.json",
+                    "/failure.txt",
+                )
+            ):
+                z.extract(name, tmp_path)
+    folder = next(tmp_path.rglob("nominal_01")).parent
+    ticks, result = recorded(folder, SCENARIOS[1], 1.2)
+    assert result["outcome"] == "COMPLETE"
+    assert flight_events(ticks)["confirmed_s"] == pytest.approx(29.952)
+    for key, replacement in (
+        ("auto_land", "0"),
+        ("tag_id", "1"),
+        ("request", ""),
+        ("detector_us", "1"),
+    ):
+        with pytest.raises(ValueError):
+            verify_landing([dict(r, **{key: replacement}) for r in ticks])
+    folder = next(tmp_path.rglob("descent_long")).parent
+    ticks, result = recorded(folder, SCENARIOS[-2], 1.2)
+    assert result["outcome"] == "FAILED" and "telemetry" in result["reason"]
+    assert flight_events(ticks)["confirmed_s"] is None

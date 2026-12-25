@@ -38,7 +38,12 @@ def collect(source: Path, output: Path):
                     revisions.add(
                         json.loads((trial / "attempt.json").read_text())["revision"]
                     )
-                shutil.copytree(trial, dest / case.name)
+                # Keep the full PX4 and MAVLink captures in the batch artifact.
+                shutil.copytree(
+                    trial,
+                    dest / case.name,
+                    ignore=shutil.ignore_patterns("*.ulg", "*.tlog", "*.tlog.raw"),
+                )
             shutil.copyfile(folder / "packages.txt", dest / f"packages-{number}.txt")
     if len(revisions) > 1:
         raise ValueError("Cannot pair attempts across source revisions")

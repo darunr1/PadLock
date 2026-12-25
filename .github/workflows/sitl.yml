@@ -106,7 +106,7 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           source ros2_ws/install/setup.bash
           python3 -m pytest -q -m sitl
-          python3 -m pytest -q ros2_ws/src/padlock/test/test_calibration.py
+          python3 -m pytest -q ros2_ws/src/padlock/test/test_calibration.py ros2_ws/src/padlock/test/test_evaluation.py
           source scripts/harmonic.sh
           python3 scripts/doctor.py
       - name: Verify streams and stationary calibration
@@ -155,10 +155,14 @@ jobs:
       - name: Encode onboard captures
         if: always()
         run: |
+          export PYTHONPATH=ros2_ws/src/padlock
           shopt -s nullglob
           for index in results/sitl/*/*/frames.csv; do
             if [[ $(wc -l < "$index") -gt 2 ]]; then
               python3 scripts/encode.py "$(dirname "$index")"
+              if [[ -f "$(dirname "$index")/assessment.json" ]]; then
+                python3 scripts/demo.py "$(dirname "$index")" "$(dirname "$index")/review.mp4"
+              fi
             else
               echo "Insufficient frames to encode $index"
             fi
@@ -166,6 +170,13 @@ jobs:
       - name: Show diagnostics
         if: always()
         run: find results/sitl -type f \( -name '*.log' -o -name failure.txt -o -name calibration.csv -o -name assessment.json -o -name topics.txt \) -exec tail -n 40 -v {} + || true
+      - name: Preserve onboard PX4 logs separately from the transient rootfs
+        if: always()
+        run: |
+          shopt -s nullglob
+          for log in results/sitl/*/*/rootfs/log/*/*.ulg; do
+            cp "$log" "${log%/rootfs/*}/$(basename "$log")"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
