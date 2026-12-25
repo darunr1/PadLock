@@ -6,10 +6,11 @@ from dataclasses import dataclass
 from math import hypot
 from pathlib import Path
 from statistics import median
+from time import perf_counter
 
 import numpy as np
 
-from .mission import Mission, Phase
+from .mission import Config, Mission, Phase
 from .vision import FAMILY, TAG_SIZE_M, Camera, detect, marker
 
 
@@ -61,9 +62,9 @@ def render(camera, north, east, altitude, tag_id=0):
     return frame
 
 
-def run_trial(case, directory):
+def run_trial(case, directory, config=Config(), *, instrument=False):
     camera = Camera()
-    mission = Mission()
+    mission = Mission(config)
     n, e, height = case.start_n, case.start_e, 0.0
     dt = 0.05
     loss_start = None
@@ -86,6 +87,7 @@ def run_trial(case, directory):
                 "height_m",
                 "error_m",
             ]
+            + (["guided", "valid", "compute_ms"] if instrument else [])
         )
         for tick in range(int(mission.cfg.mission_s / dt) + 2):
             now = tick * dt
@@ -97,14 +99,18 @@ def run_trial(case, directory):
                 loss_start = now
             lost = loss_start is not None and now < loss_start + case.loss_seconds
             obs = None
-            if not lost and mission.phase in (
+            begin = perf_counter()
+            guided = mission.phase in (
                 Phase.ACQUIRE,
                 Phase.ALIGN,
                 Phase.DESCEND,
                 Phase.RECOVER,
-            ):
+            )
+            if not lost and guided:
                 obs = detect(render(camera, n, e, height), now, camera)
+            valid = mission.valid(obs, now)
             cmd = mission.step(now, height, obs, landed=height == 0)
+            compute_ms = (perf_counter() - begin) * 1000
             if lost:
                 stopped &= cmd.down == 0
                 recovered |= cmd.phase == Phase.RECOVER
@@ -123,6 +129,7 @@ def run_trial(case, directory):
                     height,
                     hypot(n, e),
                 ]
+                + ([int(guided), int(valid), compute_ms] if instrument else [])
             )
             if cmd.phase in (Phase.ABORT, Phase.COMPLETE):
                 break

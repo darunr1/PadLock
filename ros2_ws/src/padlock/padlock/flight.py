@@ -1,8 +1,20 @@
 """SITL lifecycle. Decisions use PX4 telemetry and camera observations only."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite
 from .mission import Command, Mission, Observation, Phase
+
+
+def inject(obs: Observation | None, fault: str) -> Observation | None:
+    if obs is None or fault == "missing":
+        return None
+    if fault == "stale":
+        return replace(obs, stamp=obs.stamp - 1.0)
+    if fault == "wrong":
+        return replace(obs, tag_id=1)
+    if fault == "invalid":
+        return replace(obs, depth=float("nan"))
+    raise ValueError(fault)
 
 
 @dataclass(frozen=True)

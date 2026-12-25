@@ -24,7 +24,7 @@ from px4_msgs.msg import (
     VehicleStatus,
 )
 from .check_streams import stamp_ns
-from .flight import Flight, State
+from .flight import Flight, State, inject
 from .mission import Config, Mission, Phase
 from .offline import SCENARIOS
 from .perception import Intrinsics, estimate, rotation
@@ -227,7 +227,7 @@ class Adapter:
             self.cmd.publish(request(out.request, us))
 
 
-def run(io, case, flight, file):
+def run(io, case, flight, file, fault):
     start = monotonic()
     last = loss = epoch = prev_wall = prev_phase = None
     log = None
@@ -261,7 +261,9 @@ def run(io, case, flight, file):
             loss = now
         lost = loss is not None and now - loss < case.loss_seconds
         guided = m.phase in GUIDED
-        obs = io.observe(now) if guided and not lost else None
+        obs = io.observe(now) if guided else None
+        if lost:
+            obs = inject(obs, fault)
         valid = m.valid(obs, now)
         wall = monotonic()
         if wall - io.clock_wall > 0.35 or (
@@ -281,6 +283,7 @@ def run(io, case, flight, file):
             guided=int(guided),
             valid=int(valid),
             stamp_s=obs.stamp if obs else "",
+            tag_id=obs.tag_id if obs else "",
             observed_n_m=obs.north if obs else "",
             observed_e_m=obs.east if obs else "",
             depth_m=obs.depth if obs else "",
@@ -319,6 +322,9 @@ def main():
     parser.add_argument("case", choices=[c.name for c in SCENARIOS])
     parser.add_argument("directory", type=Path)
     parser.add_argument("--gain", type=float, choices=[0.6, 1.2], default=1.2)
+    parser.add_argument(
+        "--fault", choices=["missing", "stale", "wrong", "invalid"], default="missing"
+    )
     args = parser.parse_args()
     base = namespace()
     case = next(c for c in SCENARIOS if c.name == args.case)
@@ -327,7 +333,7 @@ def main():
     node = rclpy.create_node("padlock_sitl")
     try:
         with (args.directory / "ticks.csv").open("x", newline="") as file:
-            run(Adapter(node, base), case, flight, file)
+            run(Adapter(node, base), case, flight, file, args.fault)
         result = dict(
             outcome=flight.mission.phase.value,
             reason=flight.reason,

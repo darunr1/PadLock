@@ -14,4 +14,5 @@ results/phase2/*
 results/phase2/m0/*.csv
 !results/phase2/m0/summary.csv
 !results/phase2/offline/
+results/phase2/offline/*/
 .ruff_cache/

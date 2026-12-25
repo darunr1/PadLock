@@ -65,9 +65,9 @@ def processes(directory):
             p.wait(timeout=5)
 
 
-def attempt(directory, case, gain, calibrate):
+def attempt(directory, case, gain, calibrate, fault):
     directory.mkdir()
-    ns = "padlock_" + str(time.time_ns())
+    ns = "padlock_" + str(time.time_ns() % 100000000)
     os.environ.update(
         ROS_DOMAIN_ID="42",
         ROS_AUTOMATIC_DISCOVERY_RANGE="LOCALHOST",
@@ -88,6 +88,19 @@ def attempt(directory, case, gain, calibrate):
         config=asdict(Config(gain=gain)),
         seed=None,
         namespace=ns,
+        fault=fault,
+        gazebo=output("gz", "sim", "--versions"),
+        models=output("git", "-C", PX4 / "Tools/simulation/gz", "rev-parse", "HEAD"),
+        messages=output(
+            "git", "-C", ROOT / "ros2_ws/src/px4_msgs", "rev-parse", "HEAD"
+        ),
+        agent=output(
+            "git",
+            "-C",
+            Path(os.getenv("AGENT_DIR", Path.home() / "Micro-XRCE-DDS-Agent")),
+            "rev-parse",
+            "HEAD",
+        ),
         px4=output("git", "-C", PX4, "rev-parse", "HEAD"),
         revision=output("git", "rev-parse", "HEAD"),
     )
@@ -167,6 +180,8 @@ def attempt(directory, case, gain, calibrate):
             directory,
             "--gain",
             str(gain),
+            "--fault",
+            fault,
         )
         if mission.wait(timeout=260):
             raise RuntimeError("mission exited without landing confirmation")
@@ -178,8 +193,15 @@ def main():
         "case", choices=["calibrate", "suite"] + [s.name for s in SCENARIOS]
     )
     parser.add_argument("--baseline", action="store_true")
+    parser.add_argument(
+        "--fault", choices=["missing", "stale", "wrong", "invalid"], default="missing"
+    )
     parser.add_argument("--headless", action="store_true")
     args = parser.parse_args()
+    if args.fault != "missing" and args.case not in [
+        s.name for s in SCENARIOS if s.loss_phase
+    ]:
+        parser.error("Use a single interruption scenario for additional fault types")
     if sys.platform != "linux":
         parser.error("Requires Ubuntu 24.04. Run scripts/doctor.py")
     if any(
@@ -213,12 +235,20 @@ def main():
         else [next((c for c in SCENARIOS if c.name == args.case), SCENARIOS[0])]
     )
     failed = False
+    if args.case == "suite":
+        (directory / "suite.json").write_text(
+            json.dumps([asdict(c) for c in cases], indent=2)
+        )
     for case in cases:
         trial = directory / case.name
         print(trial, flush=True)
         try:
             attempt(
-                trial, case, 0.6 if args.baseline else 1.2, args.case == "calibrate"
+                trial,
+                case,
+                0.6 if args.baseline else 1.2,
+                args.case == "calibrate",
+                args.fault,
             )
         except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
             print(exc, file=sys.stderr)
