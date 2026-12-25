@@ -6,6 +6,25 @@ import pytest
 pytestmark = pytest.mark.sitl
 
 
+def test_equal_status_timestamp_cannot_extend_health_or_hide_failsafe():
+    pytest.importorskip("rclpy")
+    from padlock.sitl import Adapter
+    from px4_msgs.msg import VehicleStatus
+
+    adapter = Adapter.__new__(Adapter)
+    key = "vehicle_status_v1"
+    adapter.data = {key: (1000, VehicleStatus(), 1.25)}
+    adapter.bad, adapter.duplicates = set(), set()
+    adapter.save(key, VehicleStatus(failsafe=True), 1000)
+    assert adapter.data[key][1].failsafe and adapter.data[key][2] == 1.25
+    assert not adapter.bad
+    adapter.save(key, VehicleStatus(), 999)
+    adapter.save(key, VehicleStatus(), 1000)
+    assert key in adapter.bad and adapter.data[key][2] == 1.25
+    adapter.save(key, VehicleStatus(), 1001)
+    assert not adapter.bad and adapter.data[key][0] == 1001
+
+
 def test_generated_messages_and_guard(monkeypatch):
     pytest.importorskip("rclpy")
     from padlock.sitl import request, setpoint, namespace

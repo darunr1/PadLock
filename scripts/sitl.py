@@ -302,6 +302,12 @@ def main():
     )
     parser.add_argument("--baseline", action="store_true")
     parser.add_argument(
+        "--batch",
+        type=int,
+        choices=(1, 2, 3),
+        help="Run one contiguous five-case batch of the suite on a separate host",
+    )
+    parser.add_argument(
         "--fault",
         choices=["missing", "stale", "wrong", "invalid", "telemetry"],
         default="missing",
@@ -313,6 +319,8 @@ def main():
         help="Save time-stamped onboard views for a single trial",
     )
     args = parser.parse_args()
+    if args.batch and args.case != "suite":
+        parser.error("--batch requires suite")
     if args.fault == "telemetry" and args.case != "nominal_08":
         parser.error("Use nominal_08 for the dedicated telemetry-loss diagnostic")
     if args.fault not in ("missing", "telemetry") and args.case not in [
@@ -361,6 +369,9 @@ def main():
         (directory / "suite.json").write_text(
             json.dumps([asdict(c) for c in cases], indent=2)
         )
+        if args.batch:
+            cases = cases[(args.batch - 1) * 5 : args.batch * 5]
+            (directory / "batch.txt").write_text(str(args.batch))
     for case in cases:
         trial = directory / case.name
         print(trial, flush=True)

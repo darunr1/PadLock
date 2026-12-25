@@ -94,6 +94,13 @@ def estimate(
     if gray.shape != (camera.height, camera.width) or gray.dtype != np.uint8:
         return None
     corners, ids, _ = _find(gray)
+    if ids is None and camera.width <= 640:
+        # The native quad finder intermittently misses small tilted tags.
+        # Retry only undecoded images, preserving the original camera model,
+        # source pixel limits, reprojection test and exact ID requirement.
+        enlarged = cv2.resize(gray, None, fx=2, fy=2, interpolation=cv2.INTER_LINEAR)
+        corners, ids, _ = _find(enlarged)
+        corners = [quad / 2 for quad in corners]
     if ids is None or ids.ravel().tolist() != [0]:
         return None
     p = corners[0][0].astype(np.float64)

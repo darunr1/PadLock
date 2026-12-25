@@ -93,6 +93,7 @@ class Adapter:
         self.node = node
         self.data = {}
         self.bad = set()
+        self.duplicates = set()
         self.ack = ""
         self.frames = []
         self.cached = (None, None)
@@ -152,8 +153,24 @@ class Adapter:
             self.sim, self.clock_wall = t, monotonic()
 
     def save(self, key, m, stamp):
-        if stamp <= self.data.get(key, (0,))[0]:
+        previous = self.data.get(key)
+        if stamp <= 0 or (previous and stamp < previous[0]):
+            if key not in self.bad:
+                print(
+                    f"Invalid {key} stamp {stamp} after {previous and previous[0]}",
+                    flush=True,
+                )
             self.bad.add(key)
+            return
+        if previous and stamp == previous[0]:
+            # PX4 may publish twice in one physics step. Keep the latest
+            # status (including failsafe) but never extend the receipt deadline
+            # or repair a regression without an advancing source timestamp.
+            if key not in self.duplicates:
+                print(f"Repeated {key} stamp {stamp}", flush=True)
+                self.duplicates.add(key)
+            if key == "vehicle_status_v1":
+                self.data[key] = (stamp, m, previous[2])
             return
         self.bad.discard(key)
         self.data[key] = (stamp, m, monotonic())
