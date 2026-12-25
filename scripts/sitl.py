@@ -122,6 +122,7 @@ def attempt(directory, case, gain, calibrate, fault):
         ROS_AUTOMATIC_DISCOVERY_RANGE="LOCALHOST",
         PX4_UXRCE_DDS_NS=ns,
         PX4_UXRCE_DDS_PORT="18888",
+        PX4_PARAM_UXRCE_DDS_SYNCT="0",
         GZ_PARTITION=ns,
         GZ_IP="127.0.0.1",
         PX4_SIM_MODEL=MODEL,
@@ -160,7 +161,7 @@ def attempt(directory, case, gain, calibrate, fault):
     with processes(directory) as start:
         if not calibrate:
             # Local ground station and tlog, with PX4 preflight checks intact.
-            start(
+            gcs = start(
                 "gcs",
                 os.environ.get(
                     "MAVPROXY", str(Path.home() / "padlock-gcs/bin/mavproxy.py")
@@ -222,6 +223,8 @@ def attempt(directory, case, gain, calibrate, fault):
             if proc.wait(timeout=70):
                 raise RuntimeError("stationary calibration failed")
             return
+        if gcs.poll() is not None:
+            raise RuntimeError("MAVProxy exited before preflight. Inspect gcs.log")
         truth = directory / "truth.csv"
         logger = start("truth", sys.executable, "simulation/truth.py", truth)
         for _ in range(100):

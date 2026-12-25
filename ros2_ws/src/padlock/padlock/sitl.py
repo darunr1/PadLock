@@ -181,7 +181,6 @@ class Adapter:
             and valid_position(pos)
             and pos.v_xy_valid
             and pos.v_z_valid
-            and pos.heading_good_for_control
         )
         try:
             rotation(att.q)
@@ -197,6 +196,7 @@ class Adapter:
             land.timestamp,
             pos.z,
             pos.z_reset_counter,
+            pos.heading_good_for_control,
         )
 
     def observe(self, now):
@@ -220,7 +220,7 @@ class Adapter:
         return self.cached[1]
 
     def send(self, out):
-        us = self.node.get_clock().now().nanoseconds // 1000
+        us = round(self.sim * 1e6)
         if out.heartbeat:
             self.mode.publish(OffboardControlMode(timestamp=us, velocity=True))
             self.sp.publish(setpoint(out.command, us))
@@ -230,6 +230,7 @@ class Adapter:
 
 def run(io, case, flight, file, fault, recording=None):
     start = monotonic()
+    report = start + 3
     last = loss = epoch = prev_wall = prev_phase = None
     log = None
     while rclpy.ok() and monotonic() - start < 240:
@@ -242,6 +243,23 @@ def run(io, case, flight, file, fault, recording=None):
             continue
         s = io.state(wall)
         if last is None:
+            if wall >= report:
+                print(
+                    "Startup",
+                    s,
+                    "sim",
+                    now,
+                    "received",
+                    list(io.data),
+                    "invalid",
+                    list(io.bad),
+                    "frames",
+                    len(io.frames),
+                    "readers",
+                    [p.get_subscription_count() for p in (io.mode, io.cmd, io.sp)],
+                    flush=True,
+                )
+                report = wall + 5
             if wall - start > 60:
                 flight.fail("startup timeout")
                 break
@@ -262,7 +280,7 @@ def run(io, case, flight, file, fault, recording=None):
             loss = now
         lost = loss is not None and now - loss < case.loss_seconds
         guided = m.phase in GUIDED
-        obs = io.observe(now) if guided else None
+        obs = io.observe(now) if guided and s.heading_ready else None
         if lost:
             obs = inject(obs, fault)
         valid = m.valid(obs, now)
@@ -302,6 +320,8 @@ def run(io, case, flight, file, fault, recording=None):
             ack=io.ack,
             heartbeat=int(out.heartbeat),
             ready=int(s.ready),
+            heading_ready=int(s.heading_ready),
+            preflight=int(s.preflight),
         )
         if log is None:
             log = csv.DictWriter(file, fieldnames=row)
@@ -313,6 +333,15 @@ def run(io, case, flight, file, fault, recording=None):
         io.ack = ""
         if last is None or prev_phase != cmd.phase:
             print(f"{now - epoch:.2f} s {cmd.phase.value}", flush=True)
+            if not s.ready:
+                print(
+                    s,
+                    "bad",
+                    io.bad,
+                    "ages",
+                    {k: round(wall - v[2], 3) for k, v in io.data.items()},
+                    flush=True,
+                )
         last, prev_wall, prev_phase = now, wall, cmd.phase
         if flight.done:
             break

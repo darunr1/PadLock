@@ -31,7 +31,7 @@ git clone --recursive --branch v1.16.0 https://github.com/PX4/PX4-Autopilot.git
 bash PX4-Autopilot/Tools/setup/ubuntu.sh --no-nuttx
 sudo apt install python3-gz-transport13 python3-gz-msgs10 xvfb xauth
 python3 -m venv ~/padlock-gcs
-~/padlock-gcs/bin/pip install MAVProxy==1.8.71 'numpy<2'
+~/padlock-gcs/bin/pip install MAVProxy==1.8.71 future==1.0.0 'numpy<2'
 ```
 
 Omit clone commands for existing matching checkouts. After merge use main. Review [PX4's installer](https://docs.px4.io/v1.16/en/dev_setup/dev_env_linux_ubuntu.html) first. It modifies packages and Python dependencies. Prefer a disposable Ubuntu environment. Restart as directed. Use ROS-provided Fast DDS and Fast CDR with the agent's own logger. The Ubuntu system logger caused a fmt compilation error on the first hosted build.

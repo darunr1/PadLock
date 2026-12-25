@@ -28,6 +28,7 @@ class State:
     detector_us: int
     z_m: float
     reset_count: int
+    heading_ready: bool = True
 
 
 @dataclass(frozen=True)
@@ -93,7 +94,11 @@ class Flight:
             if not s.armed or not s.offboard or s.reset_count != self.reset:
                 return self.fail("offboard, arm or height reference lost")
             self.airborne |= not s.landed
-            cmd = self.mission.step(now, self.ground_z - s.z_m, obs)
+            # PX4 final magnetometer alignment can require flight. Until
+            # then allow only vertical takeoff and never use visual guidance.
+            cmd = self.mission.step(
+                now, self.ground_z - s.z_m, obs if s.heading_ready else None
+            )
             if cmd.phase not in (Phase.LAND, Phase.ABORT):
                 return Output(cmd, True)
             if cmd.phase == Phase.ABORT:

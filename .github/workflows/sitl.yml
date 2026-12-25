@@ -38,7 +38,8 @@ jobs:
             ccache ninja-build xvfb xauth libgl1-mesa-dri protobuf-compiler libeigen3-dev libopencv-dev ffmpeg \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
           /usr/bin/python3 -m venv ~/padlock-gcs
-          ~/padlock-gcs/bin/pip install -q MAVProxy==1.8.71 'numpy<2'
+          ~/padlock-gcs/bin/pip install -q MAVProxy==1.8.71 future==1.0.0 'numpy<2'
+          ~/padlock-gcs/bin/mavproxy.py --help >/dev/null
       - name: Build PX4 and DDS agent
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -135,7 +136,11 @@ jobs:
         run: |
           shopt -s nullglob
           for index in results/sitl/*/*/frames.csv; do
-            python3 scripts/encode.py "$(dirname "$index")"
+            if [[ $(wc -l < "$index") -gt 2 ]]; then
+              python3 scripts/encode.py "$(dirname "$index")"
+            else
+              echo "Insufficient frames to encode $index"
+            fi
           done
       - name: Show diagnostics
         if: always()
