@@ -1,0 +1,32 @@
+name: Offline simulation
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: ros2_ws/src/padlock
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m ruff check ros2_ws/src/padlock scripts simulation
+      - run: python -m pytest -q -m "not sitl"
+      - run: python -m padlock.offline --output results/ci-regression
+      - run: python -m padlock.benchmark --output results/ci-comparison
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-evidence
+          path: results/ci-*
