@@ -1,4 +1,7 @@
 from dataclasses import replace
+import csv
+from math import cos, radians
+from pathlib import Path
 import pytest
 from padlock.flight import Flight, GroundCheck, State
 from padlock.mission import Mission, Phase, Observation
@@ -115,3 +118,26 @@ def test_preflight_alone_cannot_arm_an_unsettled_estimator():
             i / 10, replace(GROUND, offboard=True, settled=False), None
         ).request
     assert f.step(3, ACTIVE, None).command.phase == Phase.ABORT
+
+
+def test_first_campaign_prearm_extrema_trip_the_stationary_gate():
+    log = (
+        Path(__file__).resolve().parents[4]
+        / "results/phase2/sitl/attempts/preflight_51844728820.csv"
+    )
+    with log.open() as f:
+        records = list(csv.DictReader(f))
+    assert len(records) == 10
+    for row in records:
+        gate = GroundCheck()
+        for i in range(20):
+            gate.update(i / 10, True, 0.0, 1.0)
+        # Separate recorded extrema bound the 2 s window. They need not
+        # coincide. A violation of either bound invalidates the whole dwell.
+        ok = gate.update(
+            2,
+            True,
+            float(row["peak_speed_mps"]),
+            cos(radians(float(row["peak_tilt_deg"]))),
+        )
+        assert ok == (row["scenario"] not in {f"nominal_{i:02d}" for i in range(5, 9)})
