@@ -9,7 +9,7 @@
 
 The second profile uses a 269.97 px focal length, principal point (320,240) and unchanged optics. The three fixtures run at 5 Hz. The mounted camera is configured for 20 Hz. The same pose limits apply to both profiles.
 
-The [calibration step in run 51842364176](https://github.com/darunr1/PadLock/actions/runs/51842364176) passed all 30 samples. The subsequent flight step timed out before arming, so the workflow as a whole failed. [Measurements](../results/phase2/calibration/51842364176/calibration.csv) and [fixture](../results/phase2/calibration/51842364176/fixture.sdf) are preserved separately from the flight logs.
+The [calibration step in run 51842364176](https://github.com/darunr1/AeroDock/actions/runs/51842364176) passed all 30 samples. The subsequent flight step timed out before arming, so the workflow as a whole failed. [Measurements](../results/phase2/calibration/51842364176/calibration.csv) and [fixture](../results/phase2/calibration/51842364176/fixture.sdf) are preserved separately from the flight logs.
 
 | Expected N, E, D (m) | Mean estimate N, E, D (m) | Max horizontal error (m) | Max depth error (m) | Passed |
 |---|---|---:|---:|---:|
@@ -21,7 +21,7 @@ Thresholds stayed at 0.05 m horizontal and 0.15 m depth. Three fixed viewpoints 
 
 ## Failed run 51836677998
 
-[Workflow](https://github.com/darunr1/PadLock/actions/runs/51836677998) · [Original artifact](https://github.com/darunr1/PadLock/actions/runs/51836677998/artifacts/17868820310) · [Preserved evidence](../results/phase2/calibration/51836677998)
+[Workflow](https://github.com/darunr1/AeroDock/actions/runs/51836677998) · [Original artifact (time-limited)](https://github.com/darunr1/AeroDock/actions/runs/51836677998/artifacts/17868820310) · [Preserved evidence](../results/phase2/calibration/51836677998)
 
 Both ROS tests passed. The stream gate received advancing PX4 status, local position, images and calibration data. The three static Gazebo cameras each delivered ten samples. All 30 failed pose estimation.
 
@@ -35,7 +35,7 @@ The [PX4 GStreamer plugin](https://github.com/PX4/PX4-Autopilot/blob/v1.16.0/src
 
 ## Visible marker, no decoded ID in run 51841558473
 
-[Workflow](https://github.com/darunr1/PadLock/actions/runs/51841558473) · [Model list](../results/phase2/calibration/51841558473/spawn.log) · [Failed samples](../results/phase2/calibration/51841558473/calibration.csv)
+[Workflow](https://github.com/darunr1/AeroDock/actions/runs/51841558473) · [Model list](../results/phase2/calibration/51841558473/spawn.log) · [Failed samples](../results/phase2/calibration/51841558473/calibration.csv)
 
 ![Raw centered fixture frame after fixing the spawn race](../results/phase2/calibration/51841558473/fixture0.png)
 
@@ -45,6 +45,6 @@ The SITL detector now uses OpenCV's AprilTag quadrilateral finder. The same came
 
 ## Mounted camera and delivery
 
-In [run 51843723339](https://github.com/darunr1/PadLock/actions/runs/51843723339), the nominal recording contained four frames with no valid observation during guidance and the recovery recording contained 29 outside the scheduled loss. Replaying these saved JPEGs locally reproduced the misses. A 2× bilinear enlargement let the same quad finder decode all 33. This is a selected set of missed frames. It does not estimate general detection probability. At widths up to 640 px the detector now retries an undecoded frame once, divides the resulting coordinates by two, then applies the same ID, source-pixel geometry, pose and reprojection checks. [Frame 287](../results/phase2/calibration/51843723339/airborne.jpg) provides an airborne regression.
+In [run 51843723339](https://github.com/darunr1/AeroDock/actions/runs/51843723339), the nominal recording contained four frames with no valid observation during guidance and the recovery recording contained 29 outside the scheduled loss. Replaying these saved JPEGs locally reproduced the misses. A 2× bilinear enlargement let the same quad finder decode all 33. This is a selected set of missed frames. It does not estimate general detection probability. At widths up to 640 px the detector now retries an undecoded frame once, divides the resulting coordinates by two, then applies the same ID, source-pixel geometry, pose and reprojection checks. [Frame 287](../results/phase2/calibration/51843723339/airborne.jpg) provides an airborne regression.
 
-One of seven hosts in [run 51844728820](https://github.com/darunr1/PadLock/actions/runs/51844728820) produced only [5, 9 and 10 samples](../results/phase2/calibration/51844728820/calibration.csv) before the 45 s deadline. All received poses met the tolerances. That diagnostics job failed before starting flight. The exact transport loss point was unobserved. The static fixture now requests reliable delivery from the ROS bridge. Live flight retains sensor-data QoS and the original freshness limits.
+One of seven hosts in [run 51844728820](https://github.com/darunr1/AeroDock/actions/runs/51844728820) produced only [5, 9 and 10 samples](../results/phase2/calibration/51844728820/calibration.csv) before the 45 s deadline. All received poses met the tolerances. That diagnostics job failed before starting flight. The exact transport loss point was unobserved. The static fixture now requests reliable delivery from the ROS bridge. Live flight retains sensor-data QoS and the original freshness limits.
