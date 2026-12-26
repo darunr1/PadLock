@@ -1,4 +1,4 @@
-# PadLock
+# AeroDock
 
 A simulated quadrotor uses an AprilTag to align over a stationary pad. When the observation expires, the supervisor stops requesting descent. A landing request and a confirmed touchdown are separate events.
 
