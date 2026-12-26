@@ -2,7 +2,9 @@
 
 A simulated quadrotor uses an AprilTag to align over a stationary pad. When the observation expires, the supervisor stops requesting descent. A landing request and a confirmed touchdown are separate events.
 
-**Verified in Gazebo** · PX4 and camera streams passed the ROS readiness check. All 30 [stationary calibration frames](docs/calibration.md) passed at three known offsets. Maximum horizontal pose error was 0.00421 m. The landing and fault benchmarks below use a separate offline simulator. Physical flight and hardware tests are outside this project.
+AeroDock was previously called PadLock. The Python and ROS 2 packages still use `padlock`, as do the ROS topic names.
+
+**Verified in Gazebo** · PX4 and camera streams passed the ROS readiness check. All 30 [1280 × 960 stationary calibration frames](docs/calibration.md) passed at three known offsets. Maximum horizontal pose error was 0.00421 m. The landing and fault benchmarks in the next section use a separate offline simulator. Physical flight and hardware tests are outside this project.
 
 ## Measured offline results
 
@@ -19,7 +21,14 @@ The primary controller requested descent on **0 of 103 invalid guidance ticks**.
 
 ## Reproduce the experiment
 
-From the repository root, use Python 3.12 and an isolated environment.
+For a fresh checkout, run these commands in PowerShell or Bash.
+
+```sh
+git clone --branch main https://github.com/darunr1/AeroDock.git
+cd AeroDock
+```
+
+From the repository root, use Python 3.12 and an isolated environment. Choose the block for your shell.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -40,7 +49,9 @@ python -m padlock.offline
 python -m padlock.benchmark
 ```
 
-The original regression writes results/offline and replaces matching files. The paired benchmark creates a new UTC directory with a manifest, trials, metrics, zipped tick records and a performance graph. Use `--output results/my-run` to choose a new directory. [Offline CI](https://github.com/darunr1/PadLock/actions/workflows/offline.yml) runs these checks separately from SITL.
+The original regression writes results/offline and replaces matching files. The paired benchmark creates a new UTC directory with a manifest, trials, metrics, zipped tick records and a performance graph. Use `--output results/my-run` to choose a new directory. [Offline CI](https://github.com/darunr1/AeroDock/actions/workflows/offline.yml) runs these checks separately from SITL.
+
+Run `python scripts/check_links.py` to check local documentation and workflow links without contacting external services.
 
 ## How the system works
 
@@ -60,4 +71,4 @@ python3 scripts/sitl.py nominal_01
 python3 scripts/sitl.py suite
 ```
 
-Review evidence at each gate using the [test plan](docs/validation.md). The acceptance targets, 15 live trials and [recorded demonstration](docs/demo.md) remain pending. The demo guide includes a five-minute walkthrough and interview notes.
+Review evidence at each gate using the [test plan](docs/validation.md). In the [first paired SITL campaign](docs/flight-log.md#first-paired-campaign), the primary controller passed 6/10 nominal cases and 5/5 fault checks, below the 9/10 nominal target. The [nominal and recovery videos](docs/demo.md) show separate diagnostic flights outside the scored campaign.

@@ -20,13 +20,13 @@ Use a single Ubuntu 24.04 environment, either native or WSL2 with working GUI an
 
 ## One-time setup
 
-Start with [the ROS 2 Jazzy Ubuntu installation](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html), including the ROS apt repository, desktop and development tools. Use a clean shell without a Python virtual environment. The following instructions assume this working tree is at `~/PadLock` and PX4 will live alongside it. The PX4 installer and agent installation change system packages.
+Start with [the ROS 2 Jazzy Ubuntu installation](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html), including the ROS apt repository, desktop and development tools. Use a clean shell without a Python virtual environment. The following instructions assume this working tree is at `~/AeroDock` and PX4 will live alongside it. The PX4 installer and agent installation change system packages.
 
 ```bash
 cd ~
 sudo apt update
 sudo apt install git cmake build-essential ros-dev-tools ros-jazzy-ros-gz-bridge python3-opencv python3-numpy python3-pytest python3-matplotlib python3-venv
-git clone --branch phase-2/sitl-validation https://github.com/darunr1/PadLock.git
+git clone --branch main https://github.com/darunr1/AeroDock.git
 git clone --recursive --branch v1.16.0 https://github.com/PX4/PX4-Autopilot.git
 bash PX4-Autopilot/Tools/setup/ubuntu.sh --no-nuttx
 sudo apt install python3-gz-transport13 python3-gz-msgs10 xvfb xauth ffmpeg
@@ -34,7 +34,7 @@ python3 -m venv ~/padlock-gcs
 ~/padlock-gcs/bin/pip install MAVProxy==1.8.71 future==1.0.0 'numpy<2'
 ```
 
-Omit clone commands for existing matching checkouts. After merge use main. Review [PX4's installer](https://docs.px4.io/v1.16/en/dev_setup/dev_env_linux_ubuntu.html) first. It modifies packages and Python dependencies. Prefer a disposable Ubuntu environment. Restart as directed. Use ROS-provided Fast DDS and Fast CDR with the agent's own logger. The Ubuntu system logger caused a fmt compilation error on the first hosted build.
+Omit clone commands for existing matching checkouts. Review [PX4's installer](https://docs.px4.io/v1.16/en/dev_setup/dev_env_linux_ubuntu.html) first. It modifies packages and Python dependencies. Prefer a disposable Ubuntu environment. Restart as directed. Use ROS-provided Fast DDS and Fast CDR with the agent's own logger. The Ubuntu system logger caused a fmt compilation error on the first hosted build.
 
 ```bash
 cd ~
@@ -54,7 +54,7 @@ cmake --build build/px4_sitl_default --target px4_gz_plugins
 Build the ROS packages. The script checks the PX4 revision, clones the pinned message package into the ignored workspace path if absent and compares the message files before building. It leaves differing checkouts untouched.
 
 ```bash
-cd ~/PadLock
+cd ~/AeroDock
 source /opt/ros/jazzy/setup.bash
 bash scripts/build_ros.sh
 source ros2_ws/install/setup.bash
@@ -68,7 +68,7 @@ Expect `padlock check_streams` and `padlock sitl`. If the checkouts are elsewher
 
 ## Automated gate sequence
 
-To reproduce the hosted profile on Ubuntu, source ROS, the workspace and scripts/harmonic.sh, then set the following in the same shell.
+From `~/AeroDock`, source ROS, the workspace and `scripts/harmonic.sh` as above. To reproduce the hosted profile on Ubuntu, run the following in the same shell.
 
 ```bash
 export LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
@@ -79,11 +79,13 @@ xvfb-run -a python3 scripts/sitl.py descent_long --record --headless
 
 With software rendering enabled the launcher builds a temporary model overlay in each trial. The mounted camera runs at 640 × 480 with a requested 20 Hz rate. The world requests 0.6 real-time factor. It omits the unused GStreamer and optical-flow plugins. PX4 control parameters, the camera mount, optics and the guidance time limits stay the same. The stock profile can be selected by unsetting LIBGL_ALWAYS_SOFTWARE. Always calibrate the selected profile before flight. The target control cadence is approximately 20 Hz **in simulator time**.
 
-The [Actions workflow](../.github/workflows/sitl.yml) contains the tested clean Ubuntu installation, including the ROS and OSRF repositories, PX4 Python environment and DDS build. It runs six independent five-case batches plus one diagnostic job. Each host must pass the ROS checks and calibration before flight. Each produces a separate artifact even on failure. Evaluation assembles only matching batch numbers and source revisions. For manual evaluation of downloaded artifacts, extract each into a folder named after its artifact under attempts. Run `python scripts/collect.py attempts results/paired` followed by `python -m padlock.benchmark --sitl results/paired/feedback results/paired/baseline` with PYTHONPATH set as in the README. A diagnostics-only launch omits the benchmark. The sequential commands below use the same plan without batching.
+The [SITL workflow](../.github/workflows/sitl.yml) defines the Ubuntu installation, including the ROS and OSRF repositories, PX4 Python environment and DDS build. Use [GitHub Actions](https://github.com/darunr1/AeroDock/actions/workflows/sitl.yml) to review runs or start a validation manually on `main`. A full validation runs six independent five-case batches plus one diagnostic job. Each host must pass the ROS checks and calibration before flight. Each produces a separate artifact even on failure. Evaluation assembles only matching batch numbers and source revisions.
+
+For manual evaluation of downloaded artifacts, extract each into a folder named after its artifact under attempts. Run `python scripts/collect.py attempts results/paired` followed by `python -m padlock.benchmark --sitl results/paired/feedback results/paired/baseline` with PYTHONPATH set as in the README. A diagnostics-only launch omits the benchmark. The sequential commands below use the same plan without batching.
 
 The flight launcher starts a local MAVProxy ground station on loopback UDP 14550 to monitor PX4 and record a telemetry log. Keep the port free. Set MAVPROXY to an absolute executable path if installed elsewhere. PX4 preflight checks remain enabled.
 
-Use one simulation instance. Close all manual smoke-test processes first. Start in ~/PadLock with the two setup.bash files sourced. Each launch prints a new results/sitl/UTC directory. On a machine without a display, prefix each invocation with `LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a` and append `--headless`. Software rendering may be slow. Follow the [validation protocol](validation.md) before continuing to the next gate.
+Use one simulation instance. Close all manual smoke-test processes first. Start in `~/AeroDock` with the two setup.bash files sourced. Each launch prints a new results/sitl/UTC directory. On a machine without a display, prefix each invocation with `LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a` and append `--headless`. Software rendering may be slow. Follow the [validation protocol](validation.md) before continuing to the next gate.
 
 ```bash
 python3 scripts/sitl.py calibrate
@@ -129,7 +131,7 @@ make px4_sitl gz_x500_mono_cam_down
 **3. Wait for the default world, add the pad once and start the camera bridge.**
 
 ```bash
-cd ~/PadLock
+cd ~/AeroDock
 source /opt/ros/jazzy/setup.bash
 source ros2_ws/install/setup.bash
 bash scripts/spawn_pad.sh
@@ -142,7 +144,7 @@ The spawn service should return `data: true`. The [pad generator](../simulation/
 **4. Run the read-only check.**
 
 ```bash
-cd ~/PadLock
+cd ~/AeroDock
 source /opt/ros/jazzy/setup.bash
 source ros2_ws/install/setup.bash
 ros2 run padlock check_streams
